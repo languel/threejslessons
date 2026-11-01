@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 // This page: one scene explored through five tabs. Each tab edits the live scene.
-const stage = document.getElementById('stage');
+// (On its own, the lesson fills the page; in the lesson's page it fills #stage.)
+const stage = document.getElementById('stage') || document.body;
+const size = () => stage === document.body ? [innerWidth, innerHeight] : [stage.clientWidth, stage.clientHeight];
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(devicePixelRatio);
 renderer.setScissorTest(true);
@@ -72,6 +74,7 @@ addMesh('box', 'normal', new THREE.Vector3(0, 0.7, 0));
 let sel = meshes[0];
 const box = new THREE.BoxHelper(sel, 0xf2b84b); scene.add(box);
 
+// @ui
 // The panels are plain DOM built from small helpers (row, slider, select).
 // ---- panels ----------------------------------------------------------------
 const row = (label, input, out) => { const d = document.createElement('div'); d.className = 'row';
@@ -85,15 +88,17 @@ const btn = (t, f) => { const b = document.createElement('button'); b.textConten
 const code = s => { const p = document.createElement('pre'); p.textContent = s; return p; };
 const text = s => { const p = document.createElement('p'); p.innerHTML = s; return p; };
 
+// @/ui
 let spin = true;
-const ortho = new THREE.OrthographicCamera(-2.7, 2.7, 1.8, -1.8, 0.5, 6);
 let cam = sceneCam;
+let camHelperRef = camHelper;
+// @ui
+const ortho = new THREE.OrthographicCamera(-2.7, 2.7, 1.8, -1.8, 0.5, 6);
 function setCam(c) { // swap perspective <-> orthographic, keep pose
   c.position.copy(cam.position); c.quaternion.copy(cam.quaternion); c.name = 'camera';
   scene.remove(cam, camHelperRef); camHelperRef.dispose?.(); cam = c; scene.add(c);
   camHelperRef = new THREE.CameraHelper(c); scene.add(camHelperRef);
 }
-let camHelperRef = camHelper;
 
 const panels = {
   Scene() {
@@ -160,7 +165,9 @@ let current = 'Scene';
 function refreshPanel() { panel.replaceChildren(panels[current]()); for (const b of tabs.children) b.setAttribute('aria-selected', b.textContent === current); }
 for (const k of Object.keys(panels)) tabs.append(btn(k, () => { current = k; refreshPanel(); }));
 refreshPanel();
+// @/ui
 
+// @ui
 // ---- live scene tree -------------------------------------------------------
 const treeEl = document.getElementById('tree');
 function tree(o, d = 0) {
@@ -171,32 +178,39 @@ function tree(o, d = 0) {
   return s;
 }
 let lastTree = '';
+// @/ui
 
 // ---- loop ------------------------------------------------------------------
 function resize() {
-  const w = stage.clientWidth, h = stage.clientHeight;
+  const [w, h] = size();
   renderer.setSize(w, h); view.aspect = w / h; view.updateProjectionMatrix();
 }
-new ResizeObserver(resize).observe(stage); resize();
+new ResizeObserver(resize).observe(stage); addEventListener('resize', resize); resize();
 
+// @ui
 const hud = document.getElementById('hud');
+// @/ui
 // @key Two views in one canvas | The same scene is drawn twice with scissored viewports: the free view, then the scene camera's inset.
 renderer.setAnimationLoop(t => {
   if (spin) for (const m of meshes) { m.rotation.y = t / 1800 + m.position.x; m.rotation.x = t / 2600; }
   box.update(); orbit.update();
-  const w = stage.clientWidth, h = stage.clientHeight;
+  const [w, h] = size();
   // main view: the free camera sees everything, camera helper included
   renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
   renderer.render(scene, view);
   // inset: the scene's own camera, without the helpers
   const iw = Math.min(260, w * 0.38), ih = iw / 1.5, x = w - iw - 12, y = h - ih - 12;
+  // @ui
   Object.assign(document.getElementById('inset').style, { width: iw + 'px', height: ih + 'px' });
+  // @/ui
   cam.aspect !== undefined && (cam.aspect = 1.5, cam.updateProjectionMatrix());
   const hv = [world, camHelperRef, sunHelper, box].map(o => o.visible); [world, camHelperRef, sunHelper, box].forEach(o => o.visible = false);
   renderer.setViewport(x, y, iw, ih); renderer.setScissor(x, y, iw, ih);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, cam); renderer.autoClear = true;
   [world, camHelperRef, sunHelper, box].forEach((o, i) => o.visible = hv[i]);
+  // @ui
   const s = tree(scene); if (s !== lastTree) { lastTree = s; treeEl.innerHTML = s; }
   hud.textContent = `${renderer.info.render.calls} draw calls · ${renderer.info.render.triangles} triangles`;
+  // @/ui
 });
 // @/key

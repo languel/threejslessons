@@ -277,11 +277,12 @@
           <label class="ctrl" style="margin:4px 0;"><span>Density</span><span class="ctrl-r"><input id="st-dens" type="range" min="60" max="220" step="4"><span class="val" id="v-st-dens"></span></span></label>
           <label class="ctrl" style="margin:4px 0;"><span data-tip="Scales each stipple dot's radius proportionally to local brightness/density. 0% = uniform dots; higher = larger dots in bright areas, finer pinpoints in dim areas.">Size ∝ density</span><span class="ctrl-r"><input id="st-prop" type="range" min="0" max="1.5" step="0.05"><span class="val" id="v-st-prop"></span></span></label>
           <label class="ctrl" style="margin:4px 0;"><span data-tip="When checked, draws stipple dots on a clean transparent/stage background. Uncheck to keep a soft dimmed video underlay.">Transparent bg</span><input id="st-tbg" type="checkbox"></label>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="Uses the live person segmentation mask to render blue-noise stipple dots only on your body/hands without drawing the grey silhouette.">Mask to silhouette</span><input id="st-mask" type="checkbox"></label>
         </div>
         <label class="ctrl"><span>Mirror</span><span class="ctrl-r"><input id="s-mirror" type="range" min="0" max="1" step="0.01"><span class="val" id="v-mirror"></span></span></label>
         <div class="toggle-grid">
           <label class="tog-chip" title="Track and draw hand skeletons &amp; fingertips"><span>Hands</span><input id="s-showHands" type="checkbox"></label>
-          <label class="tog-chip" title="Draw face landmark mesh"><span>Face</span><input id="s-showFace" type="checkbox"></label>
+          <label class="tog-chip" title="Show nose and ear landmarks"><span>Face</span><input id="s-showFace" type="checkbox"></label>
           <label class="tog-chip" title="Track and draw full body pose skeleton"><span>Body</span><input id="s-showBody" type="checkbox"></label>
           <label class="tog-chip" title="Track and display clean segmented person silhouette"><span>Silhouette</span><input id="s-silhouette" type="checkbox"></label>
         </div>
@@ -687,7 +688,7 @@ const MOD_TARGETS = [
   ['vocTense', 'Vocal tenseness'],
   ['vocTract', 'Vocal tract size'],
 ];
-const DEFAULT_STIPPLE = { color: '#dedad0', size: 1.6, dens: 148, prop: 0.65, transparentBg: true };
+const DEFAULT_STIPPLE = { color: '#dedad0', size: 1.6, dens: 148, prop: 0.65, transparentBg: true, maskSil: false };
 const _savedS = store.get('hand-strings-settings') || {};
 const S = Object.assign({
   root: 2, scale: 'minor pentatonic', octave: 3, pitchFrom: 'height', sustain: 3.5, reverb: 0.3,
@@ -2266,7 +2267,7 @@ async function startCamera(filmKey) {
     status(film ? 'film: ' + film.note + ' · the mouse plays: drag a string, move across to pluck' : 'show both hands');
     make(M.FaceLandmarker, mpModels.face, { numFaces: 1, outputFaceBlendshapes: true }).then(t => { faceTask = t; }).catch(() => {});
     window.__makePose = () => poseTask || make(M.PoseLandmarker, mpModels.pose, { numPoses: 1, outputSegmentationMasks: true }).then(t => (poseTask = t));
-    if (S.showBody || S.silhouette || hasBodyPins()) window.__makePose();
+    if (S.showBody || S.silhouette || (S.videoStyle === 'stipple' && S.stipple.maskSil) || hasBodyPins()) window.__makePose();
   } catch (e) { status('the tracker did not load (' + e.message + '); the mouse still plays'); }
   return true;
 }
@@ -2736,7 +2737,12 @@ $('test-string').onclick = () => {
 $('reset-string').onclick = () => {
   const s = getSelStr();
   if (s) { s.cfg = null; tuneString(s); save(); }
-  else { Object.assign(S.str, DEFAULT_STR, { preset: '' }); S.sustain = 3.5; S.pitchFrom = 'height'; syncCoreUI(); tuneAll(); saveSettings(); }
+  else {
+    Object.assign(S.str, DEFAULT_STR, { preset: '' });
+    delete S.str.basePitch;
+    S.octave = 3; S.sustain = 3.5; S.pitchFrom = 'height';
+    syncCoreUI(); tuneAll(); saveSettings();
+  }
   refreshTargets();
 };
 
@@ -2792,7 +2798,11 @@ $('test-pad').onclick = () => {
 $('reset-pad').onclick = () => {
   const p = getSelPad();
   if (p) { p.cfg = null; tunePad(p); save(); }
-  else { Object.assign(S.pad, DEFAULT_PAD, { preset: '' }); pads.forEach(tunePad); saveSettings(); }
+  else {
+    Object.assign(S.pad, DEFAULT_PAD, { preset: '' });
+    delete S.pad.baseOct; delete S.pad.basePitch;
+    pads.forEach(tunePad); saveSettings();
+  }
   refreshTargets();
 };
 
@@ -2802,6 +2812,7 @@ bindSub('stipple', 'size', 'st-size', 'v-st-size', v => v.toFixed(1) + 'px');
 bindSub('stipple', 'dens', 'st-dens', 'v-st-dens', v => Math.round(v) + '');
 bindSub('stipple', 'prop', 'st-prop', 'v-st-prop', fmtPct);
 bindSub('stipple', 'transparentBg', 'st-tbg', null, null);
+bindSub('stipple', 'maskSil', 'st-mask', null, null, v => { if (v && window.__makePose) window.__makePose(); });
 
 // Balls physics & clap synth controls
 bindSub('ball', 'gravity', 'pm-ball-grav', 'v-ball-grav', v => Math.round(v) + '');
@@ -3295,20 +3306,30 @@ function drawVideoFeed(bgSrc) {
     // Interleaved Gradient Noise (fast spatial blue-noise dithering) -> tactile stippled dots
     const cw = W / fw, ch = H / fh;
     const baseR = st.size || 1.6, prop = st.prop ?? 0.65;
+    const useMask = st.maskSil && silMask && silMask.w > 0 && silMask.h > 0;
     g.save();
     g.globalAlpha = clamp(S.mirror * 0.9, 0.08, 1);
     g.fillStyle = st.color || '#dedad0';
     g.beginPath();
     for (let y = 0; y < fh; y++) {
       const cy = (y + 0.5) * ch;
+      const my = useMask ? clamp(Math.floor(((cy - fit.oy) / (fit.dh || 1)) * silMask.h), 0, silMask.h - 1) : 0;
       for (let x = 0; x < fw; x++) {
-        const l = lum[y * fw + x] / 255;
+        const cx = (x + 0.5) * cw;
+        let l = lum[y * fw + x] / 255;
+        if (useMask) {
+          const u = (cx - fit.ox) / (fit.dw || 1);
+          if (u < 0 || u > 1) continue;
+          const mx = clamp(Math.floor((film ? u : 1 - u) * silMask.w), 0, silMask.w - 1);
+          const mv = silMask.data[my * silMask.w + mx];
+          if (mv < 0.38) continue;
+          l *= clamp((mv - 0.32) / 0.45, 0, 1);
+        }
         if (l < 0.07) continue;
         const h1 = (0.06711056 * x + 0.00583715 * y) % 1;
         const bn = (52.9829189 * h1) % 1;
         if (l > bn * 0.92 + 0.05) {
           const r = Math.max(0.35, baseR * (1 - prop * 0.45 + prop * l));
-          const cx = (x + 0.5) * cw;
           g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, 6.283);
         }
       }
@@ -3347,16 +3368,20 @@ function drawVideoFeed(bgSrc) {
 }
 
 const silCv = document.createElement('canvas'), silG = silCv.getContext('2d');
-let hasSilFrame = false;
-function updateSilhouetteMask(mask) {
-  if (!mask) { hasSilFrame = false; return; }
+let hasSilFrame = false, silMask = null;
+function updateSilhouetteMask(mask, drawCanvas = true) {
+  if (!mask) { hasSilFrame = false; silMask = null; return; }
   const mw = mask.width, mh = mask.height;
   if (!mw || !mh) return;
+  const raw = mask.getAsFloat32Array();
+  // Keep a copy of the float mask so stipple masking works even when frozen or when grey silhouette isn't drawn
+  if (!silMask || silMask.w !== mw || silMask.h !== mh) silMask = { w: mw, h: mh, data: new Float32Array(raw.length) };
+  silMask.data.set(raw);
+  if (!drawCanvas) return;
   if (silCv.width !== mw || silCv.height !== mh) { silCv.width = mw; silCv.height = mh; }
-  const data = mask.getAsFloat32Array();
   const img = silG.createImageData(mw, mh), d = img.data;
-  for (let i = 0, p = 0; i < data.length; i++, p += 4) {
-    const m = data[i];
+  for (let i = 0, p = 0; i < raw.length; i++, p += 4) {
+    const m = raw[i];
     if (m > 0.35) {
       const a = Math.min(255, Math.round(((m - 0.35) / 0.65) * 215));
       d[p] = 198; d[p + 1] = 204; d[p + 2] = 216; d[p + 3] = a;
@@ -3388,11 +3413,12 @@ function frame(now) {
       try {
         if (handsTask && S.showHands) updateHands(handsTask.detectForVideo(video, now), now);
         if (faceTask && (S.face || S.showFace) && (frame.n = (frame.n || 0) + 1) % 2 === 0) updateFace(faceTask.detectForVideo(video, now), now);
-        const runPose = poseTask && (S.showBody || S.silhouette || hasBodyPins() || activeEndGrab());
+        const needStippleMask = S.videoStyle === 'stipple' && S.stipple.maskSil;
+        const runPose = poseTask && (S.showBody || S.silhouette || needStippleMask || hasBodyPins() || activeEndGrab());
         if (runPose) {
           const pRes = poseTask.detectForVideo(video, now);
           posePts = pRes.landmarks?.[0]?.map(toScreen) || null;
-          if (S.silhouette) updateSilhouetteMask(pRes.segmentationMasks?.[0]);
+          if (S.silhouette || needStippleMask) updateSilhouetteMask(pRes.segmentationMasks?.[0], S.silhouette);
         }
         if (statusText === 'show both hands' && hands[0].present && hands[1].present) status('pinch with both hands and pull apart');
       } catch (e) { console.warn(e); }
@@ -3448,12 +3474,19 @@ function frame(now) {
     g.strokeStyle = 'rgba(242,193,78,0.9)'; g.lineWidth = 4;
     g.beginPath(); g.arc(heart.c.x, heart.c.y, Math.max(24, heart.r), -Math.PI / 2, -Math.PI / 2 + heart.progress * 2 * Math.PI); g.stroke();
   }
-  if (S.showBody) {
-    drawLines(posePts, M?.PoseLandmarker?.POSE_CONNECTIONS, 'rgba(255,255,255,0.35)', 2);
+  if (S.showBody && posePts && M?.PoseLandmarker?.POSE_CONNECTIONS) {
+    const isBodyHand = idx => idx >= 17 && idx <= 22;
+    const bodyConns = M.PoseLandmarker.POSE_CONNECTIONS.filter(c =>
+      c.start >= 11 && c.end >= 11 && (!S.showHands || (!isBodyHand(c.start) && !isBodyHand(c.end)))
+    );
+    drawLines(posePts, bodyConns, 'rgba(255,255,255,0.35)', 2);
   }
-  if (S.showFace && face.present && M) {
-    for (const k of ['FACE_LANDMARKS_FACE_OVAL', 'FACE_LANDMARKS_LIPS', 'FACE_LANDMARKS_LEFT_EYE', 'FACE_LANDMARKS_RIGHT_EYE', 'FACE_LANDMARKS_LEFT_EYEBROW', 'FACE_LANDMARKS_RIGHT_EYEBROW'])
-      drawLines(face.pts, M.FaceLandmarker[k], 'rgba(242,193,78,0.5)', 1.2);
+  if (S.showFace) {                                 // show only nose & ears
+    for (const key of ['nose', 'l_ear', 'r_ear']) {
+      const q = getBodyAnchorPt(key); if (!q) continue;
+      g.fillStyle = 'rgba(242,193,78,0.22)'; g.strokeStyle = 'rgba(242,193,78,0.75)'; g.lineWidth = 1.6;
+      g.beginPath(); g.arc(q.x, q.y, 5, 0, 7); g.fill(); g.stroke();
+    }
   }
   hands.forEach(h => {
     if (!h.present) return;

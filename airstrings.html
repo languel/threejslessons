@@ -61,6 +61,19 @@
   #panel.collapsed .panel-head { border-bottom: none; padding: 7px 11px; }
   .panel-head .brand { font-weight: 650; font-size: 13px; letter-spacing: 0.01em; display: flex; align-items: center; gap: 7px; }
   .panel-head .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .perf-pill { font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; padding: 1px 6px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); }
+  .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 6px 0; }
+  .tog-chip {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 5px 8px; border-radius: 7px; background: var(--surface); border: 1px solid var(--border);
+    font-size: 12px; color: var(--dim); cursor: pointer; user-select: none;
+  }
+  .tog-chip:has(input:checked) { color: var(--ink); border-color: rgba(242,193,78,0.4); background: rgba(242,193,78,0.08); }
+  .tog-chip input { accent-color: var(--accent); margin: 0; }
+  .perf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 5px; }
+  .perf-stat { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 5px 7px; text-align: center; }
+  .perf-stat b { display: block; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .perf-stat span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
   .tabs {
     display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 6px;
     background: rgba(0, 0, 0, 0.24); border-bottom: 1px solid var(--border);
@@ -173,14 +186,29 @@
   #hud .title { font-weight: 650; font-size: 16px; display: flex; align-items: center; gap: 10px; }
   #hud .back { pointer-events: auto; color: var(--dim); text-decoration: none; font-size: 12.5px; font-weight: 500; }
   #hud .back:hover { color: var(--accent); }
-  #mode-btn { pointer-events: auto; font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; padding: 3px 10px; border-radius: 999px; background: #22222c; border: 1px solid #444452; color: var(--ink); cursor: pointer; }
+  #mode-btn, #freeze-btn { pointer-events: auto; font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; padding: 3px 10px; border-radius: 999px; background: #22222c; border: 1px solid #444452; color: var(--ink); cursor: pointer; }
   #mode-btn.edit { background: rgba(242, 193, 78, 0.2); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 12px rgba(242, 193, 78, 0.25); }
+  #freeze-btn.on { background: rgba(109, 211, 179, 0.2); border-color: var(--mint); color: var(--mint); box-shadow: 0 0 12px rgba(109, 211, 179, 0.25); }
   #edit-frame { position: fixed; inset: 0; pointer-events: none; z-index: 4; border: 3px solid transparent; transition: border-color 0.2s; }
   #edit-frame.on { border-color: rgba(242, 193, 78, 0.55); }
   #status { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
   #help { position: fixed; bottom: 12px; left: 12px; z-index: 4; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 14px; font-size: 12px; color: var(--dim); max-width: min(720px, calc(100vw - 376px)); backdrop-filter: blur(8px); }
   #help b { color: var(--ink); font-weight: 600; }
   #help.hidden { display: none; }
+  #ctx-menu {
+    position: fixed; z-index: 25; min-width: 176px; background: rgba(18, 18, 24, 0.96);
+    border: 1px solid var(--border-strong); border-radius: 9px; padding: 5px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); backdrop-filter: blur(10px);
+  }
+  #ctx-menu[hidden] { display: none; }
+  #ctx-menu .ctx-hdr { font-size: 11px; font-weight: 650; color: var(--dim); padding: 4px 8px 5px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+  #ctx-menu button {
+    display: block; width: 100%; text-align: left; background: transparent; border: none;
+    border-radius: 6px; padding: 6px 8px; font-size: 12.5px; color: var(--ink); cursor: pointer;
+  }
+  #ctx-menu button:hover { background: var(--surface); color: var(--accent); }
+  #ctx-menu button.danger { color: var(--warm); }
+  #ctx-menu button.danger:hover { background: rgba(200, 102, 79, 0.16); color: #ff8c74; }
   @media (max-width: 640px) { #help { font-size: 11.5px; bottom: auto; top: 68px; max-width: calc(100vw - 24px); } #panel { width: calc(100vw - 24px); left: 12px; top: auto; bottom: 12px; max-height: 55vh; } }
 </style>
 </head>
@@ -201,13 +229,13 @@
 <div id="edit-frame"></div>
 <div id="credit" hidden></div>
 <div id="hud">
-  <div class="title"><a class="back" href="index.html" title="Back to all lessons">← Lessons</a> Strings in the Air <button id="mode-btn" title="Toggle Edit Mode (E key, Esc to exit)">PLAY MODE</button></div>
+  <div class="title"><a class="back" href="index.html" title="Back to all lessons">← Lessons</a> Strings in the Air <button id="mode-btn" title="Toggle Edit Mode (E key, Esc to exit)">PLAY MODE</button> <button id="freeze-btn" title="Freeze video &amp; tracking so you can build around a pose (F key)">FREEZE</button></div>
   <div id="status"></div>
 </div>
 
 <aside id="panel">
   <div class="panel-head">
-    <div class="brand"><span class="dot"></span>Studio</div>
+    <div class="brand"><span class="dot"></span>Studio <span class="perf-pill" id="hdr-fps">-- fps</span></div>
     <button class="ghost" id="panel-toggle" title="Collapse or expand panel">Hide</button>
   </div>
   <div class="tabs" role="tablist">
@@ -228,14 +256,46 @@
         <div class="sec-head"><span>Tuning &amp; Space</span></div>
         <label class="ctrl"><span>Key</span><select id="s-root"></select></label>
         <label class="ctrl"><span>Scale</span><select id="s-scale"></select></label>
-        <label class="ctrl"><span>Register</span><span class="ctrl-r"><input id="s-octave" type="range" min="1" max="5" step="1"><span class="val" id="v-octave"></span></span></label>
+        <label class="ctrl"><span>Register</span><span class="ctrl-r"><input id="s-octave" type="range" min="-2" max="8" step="1"><span class="val" id="v-octave"></span></span></label>
         <label class="ctrl"><span>Reverb</span><span class="ctrl-r"><input id="s-reverb" type="range" min="0" max="1" step="0.01"><span class="val" id="v-reverb"></span></span></label>
       </div>
       <div class="sec">
-        <div class="sec-head"><span>View &amp; Tracking</span></div>
+        <div class="sec-head"><span>View &amp; Tracking</span><button class="ghost" id="btn-sil-only" style="padding:1px 6px;font-size:10.5px;" title="Disable hands/face/body trackers and display only the person silhouette">Silhouette only</button></div>
+        <label class="ctrl"><span data-tip="Choose how the camera feed is displayed: Off hides video, Threshold shows a dim silhouette, Outline runs live Sobel edge detection, Stipple renders blue-noise dots.">Video style</span>
+          <select id="s-videoStyle">
+            <option value="normal">Live mirror</option>
+            <option value="off">Off (stage only)</option>
+            <option value="threshold">Threshold / dim</option>
+            <option value="edges">Outline / edges</option>
+            <option value="stipple">Stippled blue-noise</option>
+          </select>
+        </label>
+        <div id="stipple-opts" style="display:none;margin:5px 0 7px;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;">
+          <div class="sec-head" style="margin-bottom:4px;"><span>Blue-Noise Stipple</span></div>
+          <label class="ctrl" style="margin:4px 0;"><span>Dot color</span><input id="st-color" type="color" style="width:44px;height:22px;padding:0;border:1px solid #444;border-radius:5px;background:none;cursor:pointer;"></label>
+          <label class="ctrl" style="margin:4px 0;"><span>Dot size</span><span class="ctrl-r"><input id="st-size" type="range" min="0.5" max="4.5" step="0.1"><span class="val" id="v-st-size"></span></span></label>
+          <label class="ctrl" style="margin:4px 0;"><span>Density</span><span class="ctrl-r"><input id="st-dens" type="range" min="60" max="220" step="4"><span class="val" id="v-st-dens"></span></span></label>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="Scales each stipple dot's radius proportionally to local brightness/density. 0% = uniform dots; higher = larger dots in bright areas, finer pinpoints in dim areas.">Size ∝ density</span><span class="ctrl-r"><input id="st-prop" type="range" min="0" max="1.5" step="0.05"><span class="val" id="v-st-prop"></span></span></label>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="When checked, draws stipple dots on a clean transparent/stage background. Uncheck to keep a soft dimmed video underlay.">Transparent bg</span><input id="st-tbg" type="checkbox"></label>
+        </div>
         <label class="ctrl"><span>Mirror</span><span class="ctrl-r"><input id="s-mirror" type="range" min="0" max="1" step="0.01"><span class="val" id="v-mirror"></span></span></label>
-        <label class="ctrl"><span>Skeleton</span><select id="s-skeleton"><option value="off">off</option><option value="hands">hands</option><option value="full">hands, face, body</option></select></label>
-        <label class="ctrl"><span>Face tracking</span><input id="s-face" type="checkbox"></label>
+        <div class="toggle-grid">
+          <label class="tog-chip" title="Track and draw hand skeletons &amp; fingertips"><span>Hands</span><input id="s-showHands" type="checkbox"></label>
+          <label class="tog-chip" title="Draw face landmark mesh"><span>Face</span><input id="s-showFace" type="checkbox"></label>
+          <label class="tog-chip" title="Track and draw full body pose skeleton"><span>Body</span><input id="s-showBody" type="checkbox"></label>
+          <label class="tog-chip" title="Track and display clean segmented person silhouette"><span>Silhouette</span><input id="s-silhouette" type="checkbox"></label>
+        </div>
+        <label class="ctrl"><span>Show note labels</span><input id="s-labels" type="checkbox"></label>
+        <label class="ctrl"><span>Face modulation</span><input id="s-face" type="checkbox"></label>
+      </div>
+      <div class="sec">
+        <div class="sec-head"><span>Performance</span><span class="mon" id="perf-trackers" style="margin:0;font-weight:500;text-transform:none;letter-spacing:0;">idle</span></div>
+        <div class="perf-grid">
+          <div class="perf-stat"><b id="perf-fps">--</b><span>FPS</span></div>
+          <div class="perf-stat"><b id="perf-ms">--</b><span>Frame ms</span></div>
+          <div class="perf-stat"><b id="perf-det">--</b><span>Track ms</span></div>
+        </div>
+        <div class="mon" id="perf-voices" style="margin-top:5px;">Voices: 0 · Strings: 0 · Pads: 0</div>
       </div>
       <div class="sec" id="configs">
         <div class="sec-head"><span>Presets (Save / Load)</span></div>
@@ -264,12 +324,14 @@
         <p class="sec-note">Use finger bend as virtual depth: <b>0%</b> plucks with open fingers; raise <b>Min bend</b> so open hands float silently over strings.</p>
         <div class="btns" style="margin-top:0;margin-bottom:8px;">
           <button class="ghost" id="feel-open" style="flex:1;" title="Always pluck on crossing, even with open fingers">Open</button>
-          <button class="ghost" id="feel-light" style="flex:1;" title="Small bend or bend-change across string plucks">Light bend</button>
-          <button class="ghost" id="feel-ctrl" style="flex:1;" title="Deliberate bend required to engage strings">Controlled</button>
+          <button class="ghost" id="feel-light" style="flex:1;" title="Small bend or bend-change across string plucks">Light</button>
+          <button class="ghost" id="feel-arch" style="flex:1;" title="Peak strength at ~90° finger arch; open hand and closed fist stay silent">90° Arch</button>
+          <button class="ghost" id="feel-ctrl" style="flex:1;" title="Deliberate bend required to engage strings">Strict</button>
         </div>
-        <label class="ctrl"><span data-tip="How a finger plucks a string: Cross uses bend as virtual depth; State change also triggers when bending or flicking across a string; Curl plucks in place near a string.">Trigger</span>
+        <label class="ctrl"><span data-tip="How a finger plucks a string: Cross uses bend as virtual depth; 90° Arch peaks at a ~90° finger bend while both open fingers and a folded fist stay silent; State change triggers on bending/flicking across a string; Curl plucks in place.">Trigger</span>
           <select id="pl-mode">
             <option value="cross">Cross string (bend = depth)</option>
+            <option value="arch">90° Arch (open &amp; fist silent)</option>
             <option value="state">Cross + state change (bend/flick)</option>
             <option value="curl">Finger curl in place (ext → bent)</option>
             <option value="both">Cross + curl in place</option>
@@ -309,7 +371,14 @@
       <div class="sec">
         <div class="sec-head"><span>Gestures</span></div>
         <label class="ctrl"><span data-tip="How long to hold a one-hand pinch on a string or pad in Play Mode before grabbing it to move or bend pitch.">Pinch hold to grab</span><span class="ctrl-r"><input id="pl-pinchhold" type="range" min="0.25" max="1.5" step="0.05"><span class="val" id="v-pl-pinchhold"></span></span></label>
-        <label class="ctrl"><span data-tip="When enabled, clapping both palms together launches a bouncing ball that plays every string and pad it hits.">Clap throws balls</span><input id="pl-clap" type="checkbox"></label>
+        <label class="ctrl"><span data-tip="Whether dragging or stretching a string/pad softly plays its new note as pitch changes. Edit mode only keeps Play Mode performances quiet.">Tune preview</span>
+          <select id="pl-tuneprev">
+            <option value="edit">Edit mode only</option>
+            <option value="always">Always</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <label class="ctrl"><span data-tip="How long the thumb-pinky hush gesture takes to smoothly damp active strings and pads while letting the reverb tail ring out naturally.">Hush fade</span><span class="ctrl-r"><input id="pl-hushfade" type="range" min="0.3" max="5" step="0.1"><span class="val" id="v-pl-hushfade"></span></span></label>
         <div class="btns"><button class="ghost" id="reset-play">Reset interaction defaults</button></div>
       </div>
     </section>
@@ -318,8 +387,19 @@
     <section class="tab-pane" id="tab-strings" role="tabpanel">
       <div class="sec">
         <div class="sec-head"><span>Karplus–Strong String</span><button class="accent" id="test-string" style="padding:2px 8px;font-size:11px;">Pluck test</button></div>
-        <p class="sec-note">Waveguide plucked string with comb-filtered noise excitation, loop damping, and fractional allpass tuning.</p>
-        <label class="ctrl"><span>Pitch from</span><select id="s-pitchFrom"><option value="height">height (length: oct)</option><option value="length">length (height: oct)</option></select></label>
+        <p class="sec-note">Click any string on canvas or choose one below to give it its own preset &amp; tone, or edit global defaults.</p>
+        <label class="ctrl"><span data-tip="Choose 'All strings (defaults)' to edit global defaults, or select a specific string to override its preset and physical model.">Editing</span><select id="str-target" style="max-width:190px;"></select></label>
+        <label class="ctrl"><span data-tip="Load a physical modeling voice preset for the selected string (or global defaults).">Preset</span><select id="str-preset" style="max-width:190px;"></select></label>
+        <div id="str-attach-wrap" style="display:none;margin:6px 0;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;">
+          <div class="sec-head" style="margin-bottom:4px;"><span>Attachments &amp; Role</span></div>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="Mute this string so it acts as a silent structural guide/helper line you can attach pads and other strings to.">Muted / helper line</span><input id="str-silent" type="checkbox"></label>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="Pin endpoint A to a live body landmark, skeleton bone (clavicles, biceps, torso), or another string. Or drag &amp; hold near any anchor until the ring fills.">End A</span><select id="str-pin-a" style="max-width:178px;"></select></label>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="Pin endpoint B to a live body landmark, skeleton bone (clavicles, biceps, torso), or another string. Drag &amp; hold near an anchor until the ring fills, then release.">End B</span><select id="str-pin-b" style="max-width:178px;"></select></label>
+        </div>
+        <label class="ctrl"><span data-tip="How this string's pitch is determined: height or length shifts scale degrees relative to Base octave & Base pitch; constant locks to Base octave & Base pitch.">Pitch from</span><select id="s-pitchFrom"><option value="height">height (rel. to base)</option><option value="length">length (rel. to base)</option><option value="constant">constant (fixed base)</option></select></label>
+        <label class="ctrl"><span data-tip="Starting MIDI octave (-2 to 8, C-2 = MIDI 0) for this string, or global default when editing All strings.">Base octave</span><span class="ctrl-r"><input id="pm-str-oct" type="range" min="-2" max="8" step="1"><span class="val" id="v-str-oct"></span></span></label>
+        <label class="ctrl"><span data-tip="Base pitch class (0 = C through 11 = B) for this string, shown in standard MIDI notation (e.g. C-2, D5).">Base pitch</span><span class="ctrl-r"><input id="pm-str-deg" type="range" min="0" max="11" step="1"><span class="val" id="v-str-deg"></span></span></label>
+        <label class="ctrl"><span data-tip="Octave span around the baseline (1/3 screen length for length, screen middle for height). Positive: longer/higher = higher pitch, shorter/lower = lower pitch. Negative inverts.">Pitch range</span><span class="ctrl-r"><input id="pm-str-prange" type="range" min="-3" max="3" step="0.25"><span class="val" id="v-str-prange"></span></span></label>
         <label class="ctrl"><span>Sustain (T60)</span><span class="ctrl-r"><input id="s-sustain" type="range" min="0.6" max="8" step="0.1"><span class="val" id="v-sustain"></span></span></label>
         <label class="ctrl"><span>Damping bias</span><span class="ctrl-r"><input id="pm-str-damp" type="range" min="-0.25" max="0.25" step="0.01"><span class="val" id="v-str-damp"></span></span></label>
         <label class="ctrl"><span>Angle → tone</span><span class="ctrl-r"><input id="pm-str-angle" type="range" min="0" max="1" step="0.02"><span class="val" id="v-str-angle"></span></span></label>
@@ -327,7 +407,10 @@
         <label class="ctrl"><span>Pick pos comb</span><span class="ctrl-r"><input id="pm-str-comb" type="range" min="0" max="1" step="0.02"><span class="val" id="v-str-comb"></span></span></label>
         <label class="ctrl"><span>Body resonance</span><span class="ctrl-r"><input id="pm-str-body" type="range" min="0" max="1" step="0.02"><span class="val" id="v-str-body"></span></span></label>
         <label class="ctrl"><span>String level</span><span class="ctrl-r"><input id="pm-str-gain" type="range" min="0" max="1.5" step="0.02"><span class="val" id="v-str-gain"></span></span></label>
-        <div class="btns"><button class="ghost" id="reset-string">Reset string defaults</button></div>
+        <div class="btns">
+          <button class="ghost" id="str-scope-btn" style="flex:1;">Apply to all</button>
+          <button class="ghost" id="reset-string">Reset</button>
+        </div>
       </div>
       <div class="hint-box">
         <b>Geometry</b>: height → note on scale, length → octave, angle → steel (level) to nylon (upright), horizontal → stereo pan, pluck spot → harmonic comb.
@@ -338,7 +421,17 @@
     <section class="tab-pane" id="tab-pads" role="tabpanel">
       <div class="sec">
         <div class="sec-head"><span>Modal Struck Pad</span><button class="accent" id="test-pad" style="padding:2px 8px;font-size:11px;">Strike test</button></div>
-        <p class="sec-note">Resonant modal bank excited by a bandpass mallet impulse. Each mode rings and decays independently.</p>
+        <p class="sec-note">Click any pad on canvas or choose one below to give it its own material &amp; preset, or edit global defaults.</p>
+        <label class="ctrl"><span data-tip="Choose 'All pads (defaults)' to edit global defaults, or select a specific pad to override its material, preset, and resonance.">Editing</span><select id="pad-target" style="max-width:190px;"></select></label>
+        <label class="ctrl"><span data-tip="Load a modal percussion preset for the selected pad (or global defaults).">Preset</span><select id="pad-preset" style="max-width:190px;"></select></label>
+        <div id="pad-attach-wrap" style="display:none;margin:6px 0;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;">
+          <div class="sec-head" style="margin-bottom:4px;"><span>Pad Attachment</span></div>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="Pin this pad to Heart/Chest, any body landmark, a skeleton bone (clavicles, torso, biceps), or a silent helper line. You can also drag &amp; hold the pad over any anchor until the ring fills.">Attach to</span><select id="pad-pin" style="max-width:178px;"></select></label>
+        </div>
+        <label class="ctrl"><span data-tip="How this pad's pitch is determined: size shifts scale degrees relative to Base octave & Base pitch (larger = lower); constant locks to Base octave & Base pitch.">Pitch from</span><select id="pm-pad-pitchFrom"><option value="size">size (rel. to base)</option><option value="constant">constant (fixed base)</option></select></label>
+        <label class="ctrl"><span data-tip="Starting MIDI octave (-2 to 8, C-2 = MIDI 0) for this pad, or global default when editing All pads.">Base octave</span><span class="ctrl-r"><input id="pm-pad-oct" type="range" min="-2" max="8" step="1"><span class="val" id="v-pad-oct"></span></span></label>
+        <label class="ctrl"><span data-tip="Base pitch class (0 = C through 11 = B) for this pad, shown in standard MIDI notation (e.g. C-2, D5).">Base pitch</span><span class="ctrl-r"><input id="pm-pad-deg" type="range" min="0" max="11" step="1"><span class="val" id="v-pad-deg"></span></span></label>
+        <label class="ctrl"><span data-tip="Octave span around normal pad size (8% of screen). Negative = bigger is lower; positive = bigger is higher.">Pitch range</span><span class="ctrl-r"><input id="pm-pad-prange" type="range" min="-3" max="3" step="0.25"><span class="val" id="v-pad-prange"></span></span></label>
         <label class="ctrl"><span>Material</span>
           <select id="pm-pad-mat">
             <option value="auto">auto (by height)</option>
@@ -356,7 +449,10 @@
         <label class="ctrl"><span>Pitch drop</span><span class="ctrl-r"><input id="pm-pad-drop" type="range" min="0" max="0.25" step="0.005"><span class="val" id="v-pad-drop"></span></span></label>
         <label class="ctrl"><span>Edge ring</span><span class="ctrl-r"><input id="pm-pad-edge" type="range" min="0" max="1" step="0.02"><span class="val" id="v-pad-edge"></span></span></label>
         <label class="ctrl"><span>Pad level</span><span class="ctrl-r"><input id="pm-pad-gain" type="range" min="0" max="1.5" step="0.02"><span class="val" id="v-pad-gain"></span></span></label>
-        <div class="btns"><button class="ghost" id="reset-pad">Reset pad defaults</button></div>
+        <div class="btns">
+          <button class="ghost" id="pad-scope-btn" style="flex:1;">Apply to all</button>
+          <button class="ghost" id="reset-pad">Reset</button>
+        </div>
       </div>
       <div class="hint-box">
         <b>Geometry</b>: size → note (larger is lower), height → material (glass, bell, vibes, marimba, drum from top to bottom), hit spot → centre is pure, rim is ringing.
@@ -490,8 +586,9 @@
 
 <div id="help">
   <b>Play</b>: swipe to pluck · poke/click pad to hit · click string to pluck · <b>one-hand pinch (~0.75s)</b> on an end or string → bend/move while playing · <b>two-hand pinch (2s)</b> → new string &amp; Edit mode (solos it).<br>
-  <b>Mouse</b>: drag empty space → new string (shift-drag → pad) · drag endpoint → tune/move · click string/pad → play · <b>E / Esc</b> toggles Edit mode · H hides this.
+  <b>Mouse</b>: drag empty space → new string (shift-drag → pad) · drag endpoint → tune/move · click string/pad → play · right-click → menu / delete · <b>E / Esc</b> Edit mode · <b>F</b> Freeze · <b>H</b> Help.
 </div>
+<div id="ctx-menu" hidden></div>
 
 <script type="module">
 // ─── setup ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -520,10 +617,29 @@ const SCALES = {
   'harmonic minor': [0, 2, 3, 5, 7, 8, 11], 'hirajoshi': [0, 2, 3, 7, 8], 'in-sen': [0, 1, 5, 7, 10],
   'whole tone': [0, 2, 4, 6, 8, 10], 'chromatic': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 };
-const DEFAULT_STR = { dampBias: 0, angleTone: 1, bright: 0.75, comb: 1, body: 0.25, gain: 1 };
-const DEFAULT_PAD = { matMode: 'auto', ring: 1, mallet: 0.55, spread: 1, hdamp: 0.6, drop: 0.08, edge: 1, gain: 1 };
+const DEFAULT_STR = { pitchRange: 1, dampBias: 0, angleTone: 1, bright: 0.75, comb: 1, body: 0.25, gain: 1 };
+const DEFAULT_PAD = { pitchFrom: 'size', pitchRange: -1, matMode: 'auto', ring: 1, mallet: 0.55, spread: 1, hdamp: 0.6, drop: 0.08, edge: 1, gain: 1 };
+const STRING_PRESETS = {
+  'Steel Harp':      { sustain: 3.8, dampBias: -0.06, angleTone: 0.8, bright: 0.85, comb: 1.0, body: 0.20, gain: 1.0 },
+  'Nylon Guitar':    { sustain: 3.2, dampBias:  0.12, angleTone: 0.6, bright: 0.50, comb: 0.85, body: 0.68, gain: 1.05 },
+  'Acoustic Bass':   { sustain: 4.6, dampBias:  0.16, angleTone: 0.3, bright: 0.38, comb: 0.65, body: 0.90, gain: 1.25 },
+  'Koto / Pluck':    { sustain: 2.1, dampBias: -0.08, angleTone: 0.5, bright: 0.96, comb: 1.0, body: 0.15, gain: 1.05 },
+  'Mandolin':        { sustain: 2.4, dampBias: -0.12, angleTone: 0.4, bright: 0.92, comb: 0.95, body: 0.35, gain: 0.95 },
+  'Muted Pizzicato': { sustain: 0.9, dampBias:  0.22, angleTone: 0.2, bright: 0.42, comb: 0.55, body: 0.55, gain: 1.15 },
+  'Ethereal Drone':  { sustain: 7.4, dampBias: -0.14, angleTone: 0.5, bright: 0.55, comb: 0.40, body: 0.45, gain: 0.90 },
+};
+const PAD_PRESETS = {
+  'Auto (by height)': { matMode: 'auto',    ring: 1.0,  mallet: 0.55, spread: 1.0,  hdamp: 0.60, drop: 0.08, edge: 1.0, gain: 1.0 },
+  'Crystal Glass':    { matMode: 'glass',   ring: 1.45, mallet: 0.28, spread: 1.0,  hdamp: 0.45, drop: 0.00, edge: 0.8, gain: 0.95 },
+  'Church Bell':      { matMode: 'bell',    ring: 1.85, mallet: 0.72, spread: 1.04, hdamp: 0.42, drop: 0.00, edge: 1.0, gain: 1.05 },
+  'Vibraphone':       { matMode: 'vibes',   ring: 1.30, mallet: 0.24, spread: 1.0,  hdamp: 0.50, drop: 0.00, edge: 0.7, gain: 1.0 },
+  'Warm Marimba':     { matMode: 'marimba', ring: 0.95, mallet: 0.44, spread: 1.0,  hdamp: 0.72, drop: 0.00, edge: 0.6, gain: 1.1 },
+  'Deep Taiko':       { matMode: 'drum',    ring: 1.25, mallet: 0.85, spread: 0.92, hdamp: 0.85, drop: 0.18, edge: 0.7, gain: 1.3 },
+  'Muted Conga':      { matMode: 'drum',    ring: 0.55, mallet: 0.36, spread: 1.05, hdamp: 1.15, drop: 0.12, edge: 0.9, gain: 1.15 },
+  'Metallic Gong':    { matMode: 'bell',    ring: 2.60, mallet: 0.50, spread: 1.28, hdamp: 0.30, drop: 0.00, edge: 1.0, gain: 1.1 },
+};
 const DEFAULT_BALL = { gravity: 320, bounce: 0.86, speed: 1, life: 9, clapFreq: 1400, clapGain: 1 };
-const DEFAULT_PLAY = { pluckMode: 'cross', activeHands: 'both', minSpeed: 1.8, padSpeed: 1.4, cooldown: 160, curlThresh: 0, bendStrength: false, curlReach: 56, pinchHold: 0.75, clapEnabled: true };
+const DEFAULT_PLAY = { pluckMode: 'cross', activeHands: 'both', minSpeed: 1.8, padSpeed: 1.4, cooldown: 160, curlThresh: 0, bendStrength: false, curlReach: 56, pinchHold: 0.75, tunePreview: 'edit', hushFade: 1.6, clapEnabled: true };
 const DEFAULT_VOC = { on: false, pitchMode: 'fixed', degree: 0, x: 0.5, y: 0.65, tract: 1.0, tense: 0.55, breath: 0.16, sub: 0.08, nasal: 0.15, q: 1.0, vib: 0.28, gain: 0.85 };
 const VOCAL_PRESETS = {
   alto:    { x: 0.48, y: 0.68, tract: 0.96, tense: 0.52, breath: 0.15, sub: 0.05, nasal: 0.12, q: 1.0,  vib: 0.32, gain: 0.85 },
@@ -538,6 +654,7 @@ const DEFAULT_MAPS = () => [
   { on: true, src: 'brow', dst: 'reverb', amt: 0.8 },
   { on: true, src: 'smile', dst: 'vibrato', amt: 1.0 },
   { on: true, src: 'eyes', dst: 'hold', amt: 1.0 },
+  { on: true, src: 'clap', dst: 'throwBall', amt: 1.0 },
 ];
 const MOD_SOURCES = [
   ['jaw', 'Mouth (jaw)'],
@@ -548,6 +665,8 @@ const MOD_SOURCES = [
   ['spread', 'Hand spread'],
   ['height', 'Hand height'],
   ['speed', 'Hand speed'],
+  ['pinchClosed', 'Pinch closed fingers'],
+  ['clap', 'Clap'],
 ];
 const MOD_TARGETS = [
   ['brightness', 'Filter brightness'],
@@ -559,6 +678,7 @@ const MOD_TARGETS = [
   ['padRing', 'Pad ring'],
   ['padMallet', 'Pad mallet'],
   ['ballGrav', 'Ball gravity'],
+  ['throwBall', 'Throw ball'],
   ['vocVol', 'Vocal volume'],
   ['vocPitch', 'Vocal pitch'],
   ['vocJaw', 'Vocal jaw (F1)'],
@@ -567,23 +687,29 @@ const MOD_TARGETS = [
   ['vocTense', 'Vocal tenseness'],
   ['vocTract', 'Vocal tract size'],
 ];
+const DEFAULT_STIPPLE = { color: '#dedad0', size: 1.6, dens: 148, prop: 0.65, transparentBg: true };
 const _savedS = store.get('hand-strings-settings') || {};
 const S = Object.assign({
   root: 2, scale: 'minor pentatonic', octave: 3, pitchFrom: 'height', sustain: 3.5, reverb: 0.3,
-  fingers: 'index', mirror: 0.85, skeleton: 'hands', face: true
+  fingers: 'index', videoStyle: 'normal', mirror: 0.85, showHands: true, showFace: false, showBody: false, silhouette: false, labels: true, face: true
 }, _savedS, {
   str: Object.assign({}, DEFAULT_STR, _savedS.str || {}),
   pad: Object.assign({}, DEFAULT_PAD, _savedS.pad || {}),
   ball: Object.assign({}, DEFAULT_BALL, _savedS.ball || {}),
   play: Object.assign({}, DEFAULT_PLAY, _savedS.play || {}),
   voc: Object.assign({}, DEFAULT_VOC, _savedS.voc || {}),
+  stipple: Object.assign({}, DEFAULT_STIPPLE, _savedS.stipple || {}),
   maps: Array.isArray(_savedS.maps) ? _savedS.maps.map(m => ({ on: m.on !== false, src: m.src || 'jaw', dst: m.dst || 'brightness', amt: Number.isFinite(+m.amt) ? +m.amt : 1 })) : DEFAULT_MAPS(),
+  mapsHasBall: true,
 });
+if (!_savedS.mapsHasBall && !S.maps.some(m => m.dst === 'throwBall')) {
+  S.maps.push({ on: true, src: 'clap', dst: 'throwBall', amt: 1.0 });
+}
 const mtof = m => 440 * 2 ** ((m - 69) / 12);
-const noteName = m => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
-function degreeToMidi(deg, oct) {                   // the deg-th note of the scale, counted up from the root in octave oct
+const noteName = m => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 2);
+function degreeToMidi(deg, oct, rootPc = S.root) {    // the deg-th note of the scale, counted up from rootPc in MIDI octave oct (C-2 = 0)
   const sc = SCALES[S.scale], n = sc.length;
-  return 12 * (oct + 1 + Math.floor(deg / n)) + S.root + sc[((deg % n) + n) % n];
+  return clamp(12 * (oct + 2 + Math.floor(deg / n)) + rootPc + sc[((deg % n) + n) % n], 0, 127);
 }
 
 let W = innerWidth || 1280, H = innerHeight || 720;
@@ -598,30 +724,55 @@ const MATERIAL = {                                  // mode frequency ratios and
   drum: { modes: [1, 1.594, 2.136, 2.296, 2.653, 2.918], ring: 0.55, drop: true }
 };
 
+const strCfg = s => ({ ...S.str, pitchFrom: S.pitchFrom, baseOct: S.octave, basePitch: S.str.basePitch ?? S.root, sustain: S.sustain, ...(s?.cfg || {}) });
+const padCfg = p => ({ ...S.pad, baseOct: S.pad.baseOct ?? Math.max(-2, S.octave - 1), basePitch: S.pad.basePitch ?? S.root, ...(p?.cfg || {}) });
+
 function tuneString(s) {
+  const cfg = strCfg(s);
   const mx = (s.a.x + s.b.x) / 2, my = (s.a.y + s.b.y) / 2, L = dist(s.a, s.b) / Math.hypot(W, H);
-  const n = SCALES[S.scale].length, span = 2 * n + 1;       // two octaves of the scale, and the root on top
-  const h = clamp(1 - my / H, 0, 0.999), l = clamp((L - 0.06) / 0.5, 0, 0.999);
-  let deg, oct;
-  if (S.pitchFrom === 'height') { deg = Math.floor(h * span); oct = L < 0.15 ? 1 : L > 0.42 ? -1 : 0; }
-  else { deg = Math.floor((1 - l) * span); oct = h > 0.67 ? 1 : h < 0.33 ? -1 : 0; }
+  const n = SCALES[S.scale].length;
+  const baseOct = clamp(cfg.baseOct ?? S.octave, -2, 8), basePitch = ((cfg.basePitch ?? S.root) % 12 + 12) % 12;
+  const rangeOct = cfg.pitchRange ?? 1;
   const old = s.midi;
-  s.midi = degreeToMidi(deg + oct * n, S.octave);
+  if (cfg.pitchFrom === 'constant') {
+    s.midi = clamp(12 * (baseOct + 2) + basePitch, 0, 127);
+  } else if (cfg.pitchFrom === 'length') {
+    // 1/3 of screen diagonal is baseline (0 offset); shorter -> lower, longer -> higher (scaled by pitchRange)
+    const normL = 1 / 3;
+    const delta = (L - normL) / normL;
+    const deg = Math.round(delta * rangeOct * n);
+    s.midi = degreeToMidi(deg, baseOct, basePitch);
+  } else {
+    // Screen middle (0.5) is baseline (0 offset); lower -> lower, higher -> higher (scaled by pitchRange)
+    const delta = (0.5 - my / H) / 0.5;
+    const deg = Math.round(delta * rangeOct * n);
+    s.midi = degreeToMidi(deg, baseOct, basePitch);
+  }
   const upright = Math.abs(Math.sin(Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x)));   // 0 level, 1 upright
-  s.damp = 0.06 + 0.42 * upright * S.str.angleTone; // level: bright steel; upright: dark nylon
+  s.damp = 0.06 + 0.42 * upright * cfg.angleTone;   // level: bright steel; upright: dark nylon
   s.pan = clamp(mx / W * 2 - 1, -1, 1) * 0.8;
   return old !== undefined && old !== s.midi;
 }
 function tunePad(p) {
-  const n = SCALES[S.scale].length, span = 2 * n;
-  const r = clamp((p.r / Math.min(W, H) - 0.04) / 0.28, 0, 0.999);
+  const cfg = padCfg(p);
+  const n = SCALES[S.scale].length;
+  const rNorm = p.r / Math.min(W, H);
+  const baseOct = clamp(cfg.baseOct ?? Math.max(-2, S.octave - 1), -2, 8), basePitch = ((cfg.basePitch ?? S.root) % 12 + 12) % 12;
+  const rangeOct = cfg.pitchRange ?? -1;
   const old = p.midi, oldMat = p.mat;
-  p.midi = degreeToMidi(Math.floor((1 - r) * span), S.octave - 1);    // bigger is lower
-  p.mat = S.pad.matMode === 'auto' ? MATS[Math.floor(clamp(p.y / H, 0, 0.999) * MATS.length)] : S.pad.matMode;
+  if (cfg.pitchFrom === 'constant') {
+    p.midi = clamp(12 * (baseOct + 2) + basePitch, 0, 127);
+  } else {
+    // 0.08 of min screen dim is baseline (0 offset); scaled by pitchRange (negative = bigger is lower)
+    const delta = (rNorm - 0.08) / 0.08;
+    const deg = Math.round(delta * rangeOct * n);
+    p.midi = degreeToMidi(deg, baseOct, basePitch);
+  }
+  p.mat = cfg.matMode === 'auto' ? MATS[Math.floor(clamp(p.y / H, 0, 0.999) * MATS.length)] : cfg.matMode;
   p.pan = clamp(p.x / W * 2 - 1, -1, 1) * 0.8;
   return old !== undefined && (old !== p.midi || oldMat !== p.mat);
 }
-const tuneAll = () => { strings.forEach(tuneString); pads.forEach(tunePad); };
+const tuneAll = () => { strings.forEach(tuneString); pads.forEach(tunePad); if (typeof refreshTargets === 'function') refreshTargets(); };
 
 // ─── sound ──────────────────────────────────────────────────────────────────────────────────────────────
 let ac, bus, wah, send, lfoDepth, masterComp;
@@ -778,16 +929,42 @@ function impulse(sec) {                             // a room: two channels of n
 }
 
 const face = { present: false, jaw: 0, brow: 0, smile: 0, tilt: 0, closedSince: 0, hold: false, pts: null };
-const signals = { jaw: 0, brow: 0, smile: 0, eyes: 0, tilt: 0, spread: 0, height: 0, speed: 0 };
+const activeVoices = new Set();
+function flushAllSounds(at) {
+  const fadeSec = clamp(S.play.hushFade ?? 1.6, 0.2, 6);
+  balls.length = 0;
+  vocGate = false;
+  if (S.voc.on) { S.voc.on = false; const el = $('pm-voc-on'); if (el) el.checked = false; saveSettings(); }
+  if (MIDI.send && MIDI.access) {
+    for (const ch of [MIDI.outCh, MIDI.padCh]) midiSend([0xb0 | ((ch - 1) & 15), 123, 0]);
+  }
+  // Smoothly damp each active voice's own gain so reverb tails ring out naturally and new notes aren't muted
+  if (ac) {
+    const t = ac.currentTime;
+    for (const v of [...activeVoices]) {
+      v.damp(t, fadeSec);
+      activeVoices.delete(v);
+    }
+  }
+  // Visually damp string/pad vibration envelopes over the same fade time
+  const now = performance.now();
+  strings.forEach(s => { if (s.hit) s.hit = { ...s.hit, t: now, T60: Math.min(s.hit.T60, fadeSec * 0.85) }; });
+  pads.forEach(p => { if (p.hit) p.hit = { ...p.hit, t: now, T: Math.min(p.hit.T, fadeSec * 0.85) }; });
+  hush.flash = { ...(at || center()), t: now };
+  status(`Damping all voices (${fadeSec.toFixed(1)}s fade, reverb ringing out)`);
+}
+const signals = { jaw: 0, brow: 0, smile: 0, eyes: 0, tilt: 0, spread: 0, height: 0, speed: 0, pinchClosed: 0, clap: 0 };
 const MOD = { bright: null, reverb: 0, vibrato: 0, hold: 0, strDamp: 0, strSustain: 0, padRing: 0, padMallet: 0, ballGrav: 0,
   vocVol: 0, vocPitch: 0, vocJaw: 0, vocTongue: 0, vocBreath: 0, vocTense: 0, vocTract: 0 };
 
 function pluck(s, pos, vel, o = {}) {               // Karplus–Strong, computed ahead into a buffer (o.midi: another pitch; o.fromMidi)
+  if (s.silent) return;
   if (editMode && !o.preview && s !== editFocus) return;
+  const cfg = strCfg(s);
   const midi = o.midi ?? s.midi;
   lastStringMidi = midi;
-  const k = clamp(s.damp + S.str.dampBias + MIDI.tone + MOD.strDamp, 0.02, 0.5);
-  const T60 = clamp(S.sustain * (1 - 0.45 * k) * (1 + MOD.hold * 2) * (1 + MOD.strSustain), 0.3, 14);
+  const k = clamp(s.damp + cfg.dampBias + MIDI.tone + MOD.strDamp, 0.02, 0.5);
+  const T60 = clamp(cfg.sustain * (1 - 0.45 * k) * (1 + MOD.hold * 2) * (1 + MOD.strSustain), 0.3, 14);
   s.hit = { t: performance.now(), vel, pos, T60 };
   midiNote(midi, vel, Math.min(T60, 2.5), MIDI.outCh, o.fromMidi);
   if (!ac || !MIDI.local) return;                   // MIDI only: the picture moves, the sound goes out
@@ -796,9 +973,9 @@ function pluck(s, pos, vel, o = {}) {               // Karplus–Strong, compute
   const gLoss = 10 ** (-3 / (T60 * f));             // loss per trip, so every note rings T60 seconds
   const len = Math.ceil(Math.min(T60 * 1.05 + 0.1, 12) * sr);
   const buf = ac.createBuffer(1, len, sr), out = buf.getChannelData(0), line = new Float32Array(M);
-  const ex = new Float32Array(M); let lp = 0; const bright = clamp((0.12 + 0.85 * vel) * S.str.bright, 0.04, 1);
+  const ex = new Float32Array(M); let lp = 0; const bright = clamp((0.12 + 0.85 * vel) * cfg.bright, 0.04, 1);
   for (let i = 0; i < M; i++) { lp += bright * (Math.random() * 2 - 1 - lp); ex[i] = lp; }         // softer pluck: darker noise
-  const P = Math.max(1, Math.round(clamp(pos, 0.04, 0.96) * M)), combAmt = S.str.comb; let mean = 0, peak = 1e-6;
+  const P = Math.max(1, Math.round(clamp(pos, 0.04, 0.96) * M)), combAmt = cfg.comb; let mean = 0, peak = 1e-6;
   for (let i = 0; i < M; i++) { line[i] = ex[i] - combAmt * ex[(i + P) % M]; mean += line[i] / M; } // where you pluck: a comb
   for (let i = 0; i < M; i++) { line[i] -= mean; peak = Math.max(peak, Math.abs(line[i])); }
   for (let i = 0; i < M; i++) line[i] /= peak;
@@ -812,48 +989,72 @@ function pluck(s, pos, vel, o = {}) {               // Karplus–Strong, compute
   const fade = Math.min(len, Math.floor(0.05 * sr));
   for (let i = 0; i < fade; i++) out[len - 1 - i] *= i / fade;
   const src = new AudioBufferSourceNode(ac, { buffer: buf });
-  const vGain = new GainNode(ac, { gain: 0.3 * S.str.gain * (0.25 + 0.75 * vel) });
+  const vGain = new GainNode(ac, { gain: 0.3 * cfg.gain * (0.25 + 0.75 * vel) });
   const vPan = new StereoPannerNode(ac, { pan: s.pan });
   lfoDepth.connect(src.detune);
   let bodyNode = null;
-  if (S.str.body > 0.01) {
-    bodyNode = new BiquadFilterNode(ac, { type: 'peaking', frequency: 220, Q: 2.2, gain: S.str.body * 9 });
+  if (cfg.body > 0.01) {
+    bodyNode = new BiquadFilterNode(ac, { type: 'peaking', frequency: 220, Q: 2.2, gain: cfg.body * 9 });
     src.connect(bodyNode).connect(vGain).connect(vPan).connect(bus);
   } else {
     src.connect(vGain).connect(vPan).connect(bus);
   }
   src.onended = () => {
+    activeVoices.delete(voice);
     try { lfoDepth.disconnect(src.detune); } catch {}
     try { src.disconnect(); bodyNode?.disconnect(); vGain.disconnect(); vPan.disconnect(); } catch {}
   };
+  const voice = {
+    damp: (t, fadeSec) => {
+      try {
+        vGain.gain.cancelScheduledValues(t);
+        vGain.gain.setValueAtTime(Math.max(0.0001, vGain.gain.value), t);
+        vGain.gain.exponentialRampToValueAtTime(0.0001, t + fadeSec);
+        src.stop(t + fadeSec + 0.05);
+      } catch {}
+    }
+  };
+  activeVoices.add(voice);
   src.start();
 }
 function strike(p, r, vel, angle = Math.random() * 6.283, o = {}) {   // modal synthesis: a few sines, each dying at its own rate
   if (editMode && !o.preview && p !== editFocus) return;
+  const cfg = padCfg(p);
   const m = MATERIAL[p.mat], midi = o.midi ?? p.midi;
-  const ringScale = clamp((S.sustain / 3.5) * S.pad.ring * (1 + MOD.hold * 1.5) * (1 + MOD.padRing), 0.15, 6);
-  const rEff = clamp(r * S.pad.edge, 0, 1);
+  const ringScale = clamp((S.sustain / 3.5) * cfg.ring * (1 + MOD.hold * 1.5) * (1 + MOD.padRing), 0.15, 6);
+  const rEff = clamp(r * cfg.edge, 0, 1);
   p.hit = { t: performance.now(), vel, r: rEff, angle, T: m.ring * ringScale };
   midiNote(midi, vel, Math.min(m.ring * ringScale, 2), MIDI.padCh, o.fromMidi);
   if (!ac || !MIDI.local) return;
   const f = mtof(midi), t = ac.currentTime + 0.005;
-  const out = new GainNode(ac, { gain: 0.2 * S.pad.gain * (0.3 + 0.7 * vel) });
+  const out = new GainNode(ac, { gain: 0.2 * cfg.gain * (0.3 + 0.7 * vel) });
   out.connect(new StereoPannerNode(ac, { pan: p.pan })).connect(bus);
   m.modes.forEach((ratio, k) => {
-    const ratioEff = k === 0 ? ratio : Math.max(0.25, 1 + (ratio - 1) * S.pad.spread);
+    const ratioEff = k === 0 ? ratio : Math.max(0.25, 1 + (ratio - 1) * cfg.spread);
     const fk = f * ratioEff; if (fk > ac.sampleRate * 0.45) return;
     const a = k === 0 ? 1 - 0.55 * rEff : (0.2 + 0.8 * rEff) * (0.4 + 0.6 * vel) / (k + 1) ** 0.5;   // centre: pure; edge: ringing
-    const T = Math.max(0.04, m.ring * ringScale / Math.max(0.25, ratioEff) ** S.pad.hdamp);
+    const T = Math.max(0.04, m.ring * ringScale / Math.max(0.25, ratioEff) ** cfg.hdamp);
     const osc = new OscillatorNode(ac, { frequency: fk }), gn = new GainNode(ac, { gain: 0 });
-    if (m.drop && S.pad.drop > 0.001) { osc.frequency.setValueAtTime(fk * (1 + S.pad.drop), t); osc.frequency.exponentialRampToValueAtTime(fk, t + 0.09); }
+    if (m.drop && cfg.drop > 0.001) { osc.frequency.setValueAtTime(fk * (1 + cfg.drop), t); osc.frequency.exponentialRampToValueAtTime(fk, t + 0.09); }
     lfoDepth.connect(osc.detune);
     gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(a, t + 0.002);
     gn.gain.exponentialRampToValueAtTime(0.0001, t + T);
     osc.connect(gn).connect(out);
-    osc.onended = () => { try { lfoDepth.disconnect(osc.detune); osc.disconnect(); gn.disconnect(); } catch {} };
+    osc.onended = () => { activeVoices.delete(voice); try { lfoDepth.disconnect(osc.detune); osc.disconnect(); gn.disconnect(); } catch {} };
+    const voice = {
+      damp: (tNow, fadeSec) => {
+        try {
+          gn.gain.cancelScheduledValues(tNow);
+          gn.gain.setValueAtTime(Math.max(0.0001, gn.gain.value), tNow);
+          gn.gain.exponentialRampToValueAtTime(0.0001, tNow + fadeSec);
+          osc.stop(tNow + fadeSec + 0.05);
+        } catch {}
+      }
+    };
+    activeVoices.add(voice);
     osc.start(t); osc.stop(t + T + 0.05);
   });
-  const mallet = clamp(S.pad.mallet + MOD.padMallet, 0, 1);
+  const mallet = clamp(cfg.mallet + MOD.padMallet, 0, 1);
   if (mallet > 0.01) {
     const n = Math.floor(ac.sampleRate * 0.03), nb = ac.createBuffer(1, n, ac.sampleRate), nd = nb.getChannelData(0);
     for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;                  // the stick: a click of noise
@@ -886,13 +1087,17 @@ function applyModulation(now) {                     // evaluate dynamic modulati
     signals.height *= 0.88;
   }
   signals.speed *= 0.86;
+  signals.clap *= 0.82;
+  const pinching = hands.filter(h => h.present && h.pinch);
+  const pcTarget = pinching.length ? Math.max(...pinching.map(h => (h.otherCurled || 0) / 3)) : 0;
+  signals.pinchClosed += 0.35 * (pcTarget - signals.pinchClosed);
 
   // Accumulate mapped destinations
   let hasBrightMap = false, brightVal = 0, verbVal = 0, vibVal = 0, holdVal = 0;
   let strDamp = 0, strSustain = 0, padRing = 0, padMallet = 0, ballGrav = 0;
   let vocVol = 0, vocPitch = 0, vocJaw = 0, vocTongue = 0, vocBreath = 0, vocTense = 0, vocTract = 0;
   for (const m of S.maps) {
-    if (!m.on) continue;
+    if (!m.on) { m._armed = true; continue; }
     const raw = signals[m.src] || 0;
     const contrib = raw * m.amt;
     switch (m.dst) {
@@ -905,6 +1110,24 @@ function applyModulation(now) {                     // evaluate dynamic modulati
       case 'padRing': padRing += contrib * 0.8; break;
       case 'padMallet': padMallet += contrib * 0.6; break;
       case 'ballGrav': ballGrav += contrib * 500; break;
+      case 'throwBall': {
+        const trig = m.amt >= 0 ? raw : 1 - raw;
+        const th = m.src === 'clap' ? 0.45 : 0.62;
+        if (m._armed === undefined) m._armed = true;
+        if (m._armed && trig >= th && Math.abs(m.amt) > 0.05) {
+          m._armed = false;
+          const power = clamp(trig * Math.abs(m.amt), 0.25, 1);
+          if (m.src === 'clap' && clap.lastVec) {
+            throwBall(clap.lastVec.at, clap.lastVec.dx, clap.lastVec.dy, power);
+          } else {
+            const a = -Math.PI / 2 + (Math.random() - 0.5) * 0.9;
+            throwBall(center(), Math.cos(a), Math.sin(a), power);
+          }
+        } else if (trig < th * 0.55) {
+          m._armed = true;
+        }
+        break;
+      }
       case 'vocVol': vocVol += contrib; break;
       case 'vocPitch': vocPitch += contrib; break;
       case 'vocJaw': vocJaw += contrib * 0.9; break;
@@ -1129,23 +1352,279 @@ function renderMap() {                              // the map editor: one row p
 // ─── the scene ──────────────────────────────────────────────────────────────────────────────────────────
 const history = [];
 const made = () => { if (!made.done) { made.done = true; $('help').classList.add('hidden'); } };   // the help steps aside once you have made something
-function addString(a, b, quiet) { const s = { id: nextId++, a: { ...a }, b: { ...b } }; tuneString(s); strings.push(s); history.push(s); if (!quiet) { pluck(s, 0.3, 0.6); save(); made(); } return s; }
-function addPad(x, y, r, quiet) { const p = { id: nextId++, x, y, r }; tunePad(p); pads.push(p); history.push(p); if (!quiet) { strike(p, 0.3, 0.6); save(); made(); } return p; }
+// ─── body, skeleton bone & string attachments ───────────────────────────────────────────────────────────
+const BODY_ANCHORS = [
+  { key: 'heart',   label: 'Heart / chest',  computed: 'heart' },
+  { key: 'nose',    label: 'Nose',           pose: 0,  face: 1 },
+  { key: 'l_ear',   label: 'Left ear',       pose: 7,  face: 234 },
+  { key: 'r_ear',   label: 'Right ear',      pose: 8,  face: 454 },
+  { key: 'l_shldr', label: 'Left shoulder',  pose: 11 },
+  { key: 'r_shldr', label: 'Right shoulder', pose: 12 },
+  { key: 'l_wrist', label: 'Left wrist',     hand: 'L', pose: 15 },
+  { key: 'r_wrist', label: 'Right wrist',    hand: 'R', pose: 16 },
+];
+const BODY_BONES = [
+  { key: 'clavicles', label: 'Clavicles',     a: 11, b: 12 },
+  { key: 'l_bicep',   label: 'Left bicep',    a: 11, b: 13 },
+  { key: 'r_bicep',   label: 'Right bicep',   a: 12, b: 14 },
+  { key: 'l_forearm', label: 'Left forearm',  a: 13, b: 15 },
+  { key: 'r_forearm', label: 'Right forearm', a: 14, b: 16 },
+  { key: 'l_torso',   label: 'Left torso',    a: 11, b: 23 },
+  { key: 'r_torso',   label: 'Right torso',   a: 12, b: 24 },
+  { key: 'hips',      label: 'Hips',          a: 23, b: 24 },
+];
+const BODY_ANCHOR_MAP = Object.fromEntries(BODY_ANCHORS.map(a => [a.key, a]));
+const BODY_BONE_MAP = Object.fromEntries(BODY_BONES.map(b => [b.key, b]));
+function getBodyAnchorPt(key) {
+  const a = BODY_ANCHOR_MAP[key]; if (!a) return null;
+  if (a.computed === 'heart') {
+    if (!posePts || !posePts[11] || !posePts[12]) return null;
+    const ls = posePts[11], rs = posePts[12], sw = dist(ls, rs);
+    if (posePts[23] && posePts[24]) {
+      const shMid = mid(ls, rs), hipMid = mid(posePts[23], posePts[24]);
+      // Anatomical heart: ~30% down from clavicle center toward hips, nudged slightly toward anatomical left
+      const dx = (ls.x - rs.x) * 0.14;
+      return { x: shMid.x + (hipMid.x - shMid.x) * 0.30 + dx, y: shMid.y + (hipMid.y - shMid.y) * 0.30 };
+    }
+    return { x: (ls.x + rs.x) / 2 + (ls.x - rs.x) * 0.14, y: (ls.y + rs.y) / 2 + sw * 0.42 };
+  }
+  if (a.hand) {
+    const h = hands.find(hh => hh.present && hh.side === a.hand && hh.pts?.[0]);
+    if (h) return h.pts[0];
+  }
+  if (posePts && a.pose !== undefined && posePts[a.pose]) return posePts[a.pose];
+  if (face.present && face.pts && a.face !== undefined && face.pts[a.face]) return face.pts[a.face];
+  return null;
+}
+function getBonePt(key, t = 0.5) {
+  const b = BODY_BONE_MAP[key]; if (!b || !posePts || !posePts[b.a] || !posePts[b.b]) return null;
+  const pa = posePts[b.a], pb = posePts[b.b], u = clamp(t, 0, 1);
+  return { x: pa.x + (pb.x - pa.x) * u, y: pa.y + (pb.y - pa.y) * u };
+}
+function getPinPt(pin) {
+  if (!pin) return null;
+  if (pin.type === 'body') return getBodyAnchorPt(pin.key);
+  if (pin.type === 'bone') return getBonePt(pin.key, pin.t ?? 0.5);
+  if (pin.type === 'string') {
+    const target = strings.find(s => s.id === pin.id);
+    if (!target) return null;
+    const t = clamp(pin.t ?? 0.5, 0, 1);
+    return { x: target.a.x + (target.b.x - target.a.x) * t, y: target.a.y + (target.b.y - target.a.y) * t };
+  }
+  return null;
+}
+function isBodyPin(pin) { return pin && (pin.type === 'body' || pin.type === 'bone'); }
+function hasBodyPins() {
+  return strings.some(s => isBodyPin(s.pinA) || isBodyPin(s.pinB)) || pads.some(p => isBodyPin(p.pin));
+}
+function serializePin(pin) {
+  if (!pin) return null;
+  if (pin.type === 'body') return { type: 'body', key: pin.key };
+  if (pin.type === 'bone') return { type: 'bone', key: pin.key, t: Math.round((pin.t ?? 0.5) * 100) / 100 };
+  if (pin.type === 'string') {
+    const idx = strings.findIndex(s => s.id === pin.id);
+    return idx >= 0 ? { type: 'string', idx, t: Math.round((pin.t ?? 0.5) * 100) / 100 } : null;
+  }
+  return null;
+}
+function deserializePin(rawPin, selfStr) {
+  if (!rawPin) return null;
+  if (rawPin.type === 'body' && BODY_ANCHOR_MAP[rawPin.key]) return { type: 'body', key: rawPin.key };
+  if (rawPin.type === 'bone' && BODY_BONE_MAP[rawPin.key]) return { type: 'bone', key: rawPin.key, t: clamp(rawPin.t ?? 0.5, 0, 1) };
+  if (rawPin.type === 'string' && Number.isInteger(rawPin.idx) && strings[rawPin.idx] && strings[rawPin.idx] !== selfStr) {
+    return { type: 'string', id: strings[rawPin.idx].id, t: clamp(rawPin.t ?? 0.5, 0, 1) };
+  }
+  return null;
+}
+function restorePins(savedStrings, savedPads = []) {
+  (savedStrings || []).forEach((raw, i) => {
+    const s = strings[i]; if (!s || !raw) return;
+    s.pinA = deserializePin(raw.pinA, s);
+    s.pinB = deserializePin(raw.pinB, s);
+  });
+  (savedPads || []).forEach((raw, i) => {
+    const p = pads[i]; if (!p || !raw) return;
+    p.pin = deserializePin(raw.pin, null);
+  });
+}
+const snapHold = { key: null, pin: null, pt: null, label: '', progress: 0, armed: false, t: 0 };
+function resetSnapHold() { snapHold.key = snapHold.pin = snapHold.pt = null; snapHold.label = ''; snapHold.progress = 0; snapHold.armed = false; }
+function activeEndGrab() {
+  for (const h of hands) if ((h.grab?.kind === 'end' || h.grab?.kind === 'pad') && h.pinchPt) return { grab: h.grab, pt: h.pinchPt };
+  if ((mouse.grab?.kind === 'end' || mouse.grab?.kind === 'pad') && mouse.moved && mouse.p) return { grab: mouse.grab, pt: mouse.p };
+  return null;
+}
+function findSnapTarget(pt, selfObj) {
+  let best = null, bestD = 1e9;
+  // 1) Body landmark anchors (highest priority)
+  for (const a of BODY_ANCHORS) {
+    const q = getBodyAnchorPt(a.key); if (!q) continue;
+    const d = dist(pt, q);
+    if (d < 34 && d < bestD) { bestD = d; best = { key: 'body:' + a.key, pin: { type: 'body', key: a.key }, pt: { ...q }, label: a.label }; }
+  }
+  if (best) return best;
+  // 2) Anywhere along a skeleton bone line (clavicles, biceps, forearms, torso sides, hips)
+  if (posePts) {
+    for (const b of BODY_BONES) {
+      const pa = posePts[b.a], pb = posePts[b.b];
+      if (!pa || !pb) continue;
+      const { d, t } = segDist(pt, pa, pb);
+      if (d < 24 && d < bestD) {
+        bestD = d;
+        const q = { x: pa.x + (pb.x - pa.x) * t, y: pa.y + (pb.y - pa.y) * t };
+        best = { key: 'bone:' + b.key, pin: { type: 'bone', key: b.key, t }, pt: q, label: b.label };
+      }
+    }
+  }
+  if (best) return best;
+  // 3) Any string or silent helper line
+  strings.forEach((s, idx) => {
+    if (s === selfObj) return;
+    const name = s.silent ? `Helper #${idx + 1}` : `String #${idx + 1}`;
+    const da = dist(pt, s.a), db = dist(pt, s.b);
+    if (da < 24 && da < bestD) {
+      bestD = da;
+      const pin = s.pinA?.type === 'string' && s.pinA.id !== selfObj?.id ? { ...s.pinA } : { type: 'string', id: s.id, t: 0 };
+      best = { key: `str:${s.id}:0`, pin, pt: { ...s.a }, label: `${name} (A)` };
+    }
+    if (db < 24 && db < bestD) {
+      bestD = db;
+      const pin = s.pinB?.type === 'string' && s.pinB.id !== selfObj?.id ? { ...s.pinB } : { type: 'string', id: s.id, t: 1 };
+      best = { key: `str:${s.id}:1`, pin, pt: { ...s.b }, label: `${name} (B)` };
+    }
+    const { d, t } = segDist(pt, s.a, s.b);
+    if (d < 20 && t > 0.06 && t < 0.94 && d < bestD) {
+      bestD = d;
+      const q = { x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t };
+      best = { key: `str:${s.id}:mid`, pin: { type: 'string', id: s.id, t }, pt: q, label: name };
+    }
+  });
+  return best;
+}
+function stepSnapHold(now) {
+  const dt = Math.min(0.1, (now - (snapHold.t || now)) / 1000);
+  snapHold.t = now;
+  const eg = activeEndGrab();
+  if (!eg) { resetSnapHold(); return; }
+  if (camera && window.__makePose && !poseTask) window.__makePose();
+  const cand = findSnapTarget(eg.pt, eg.grab.obj);
+  if (!cand) {
+    snapHold.progress = Math.max(0, snapHold.progress - dt * 4);
+    if (snapHold.progress === 0) resetSnapHold();
+    else snapHold.armed = false;
+    return;
+  }
+  if (snapHold.key !== cand.key) {
+    snapHold.key = cand.key; snapHold.pin = cand.pin; snapHold.pt = cand.pt; snapHold.label = cand.label;
+    snapHold.progress = 0; snapHold.armed = false;
+  } else {
+    snapHold.pin = cand.pin; snapHold.pt = cand.pt; snapHold.label = cand.label;
+    snapHold.progress = Math.min(1, snapHold.progress + dt / 0.65);
+    if (snapHold.progress >= 1) snapHold.armed = true;
+  }
+}
+function updateAttachments() {
+  const eg = activeEndGrab();
+  const isDraggedEnd = (s, end) => eg && eg.grab.kind === 'end' && eg.grab.obj === s && eg.grab.end === end;
+  const isDraggedPad = p => eg && eg.grab.kind === 'pad' && eg.grab.obj === p;
+  // Pass 0: body/bone anchors on strings; Pass 1-2: string-to-string chains
+  for (let pass = 0; pass < 3; pass++) {
+    for (const s of strings) {
+      let moved = false;
+      for (const [end, pf] of [['a', 'pinA'], ['b', 'pinB']]) {
+        const pin = s[pf];
+        if (!pin || isDraggedEnd(s, end)) continue;
+        if (pass === 0 && !isBodyPin(pin)) continue;
+        if (pass > 0 && pin.type !== 'string') continue;
+        const pt = getPinPt(pin);
+        if (!pt) continue;
+        if (isBodyPin(pin)) {
+          s[end].x += 0.55 * (pt.x - s[end].x);
+          s[end].y += 0.55 * (pt.y - s[end].y);
+        } else {
+          s[end].x = pt.x; s[end].y = pt.y;
+        }
+        moved = true;
+      }
+      if (moved) tuneString(s);
+    }
+  }
+  // Pass 3: update attached pads (body, bone, or string/helper line)
+  for (const p of pads) {
+    if (!p.pin || isDraggedPad(p)) continue;
+    const pt = getPinPt(p.pin);
+    if (!pt) continue;
+    if (isBodyPin(p.pin)) {
+      p.x += 0.55 * (pt.x - p.x);
+      p.y += 0.55 * (pt.y - p.y);
+    } else {
+      p.x = pt.x; p.y = pt.y;
+    }
+    tunePad(p);
+  }
+}
+
+function addString(a, b, quiet, cfg, silent = false) {
+  const s = { id: nextId++, a: { ...a }, b: { ...b }, pinA: null, pinB: null, silent: !!silent, cfg: cfg && typeof cfg === 'object' ? { ...cfg } : null };
+  tuneString(s); strings.push(s); history.push(s);
+  if (typeof refreshTargets === 'function') refreshTargets();
+  if (!quiet && !s.silent) { pluck(s, 0.3, 0.6); save(); made(); }
+  else if (!quiet) { save(); made(); }
+  return s;
+}
+function addPad(x, y, r, quiet, cfg) {
+  const p = { id: nextId++, x, y, r, pin: null, cfg: cfg && typeof cfg === 'object' ? { ...cfg } : null };
+  tunePad(p); pads.push(p); history.push(p);
+  if (typeof refreshTargets === 'function') refreshTargets();
+  if (!quiet) { strike(p, 0.3, 0.6); save(); made(); }
+  return p;
+}
 function remove(o) {
   for (const list of [strings, pads]) { const i = list.indexOf(o); if (i >= 0) list.splice(i, 1); }
   const j = history.indexOf(o); if (j >= 0) history.splice(j, 1);
+  // Detach any string endpoints or pads pinned to the removed string
+  for (const s of strings) {
+    if (s.pinA?.type === 'string' && s.pinA.id === o.id) s.pinA = null;
+    if (s.pinB?.type === 'string' && s.pinB.id === o.id) s.pinB = null;
+  }
+  for (const p of pads) {
+    if (p.pin?.type === 'string' && p.pin.id === o.id) p.pin = null;
+  }
+  if (o.id === selStrId) selStrId = null;
+  if (o.id === selPadId) selPadId = null;
+  if (typeof refreshTargets === 'function') refreshTargets();
   save();
 }
 function save() {
-  store.set('hand-strings-scene', { W, H, strings: strings.map(s => ({ a: s.a, b: s.b })), pads: pads.map(p => ({ x: p.x, y: p.y, r: p.r })) });
+  store.set('hand-strings-scene', {
+    W, H,
+    strings: strings.map(s => {
+      const out = { a: s.a, b: s.b };
+      if (s.silent) out.silent = true;
+      if (s.cfg) out.cfg = s.cfg;
+      const pa = serializePin(s.pinA), pb = serializePin(s.pinB);
+      if (pa) out.pinA = pa;
+      if (pb) out.pinB = pb;
+      return out;
+    }),
+    pads: pads.map(p => {
+      const out = { x: p.x, y: p.y, r: p.r };
+      if (p.cfg) out.cfg = p.cfg;
+      const pp = serializePin(p.pin);
+      if (pp) out.pin = pp;
+      return out;
+    }),
+  });
 }
 function seed() {
   strings.length = pads.length = history.length = 0;
+  selStrId = selPadId = null;
   const P = (u, v) => ({ x: u * W, y: v * H }), m = Math.min(W, H);
   addString(P(0.06, 0.28), P(0.27, 0.2), true); addString(P(0.73, 0.2), P(0.94, 0.3), true);
   addString(P(0.1, 0.45), P(0.2, 0.68), true); addString(P(0.8, 0.66), P(0.9, 0.43), true);
   addString(P(0.3, 0.52), P(0.7, 0.52), true);
   addPad(0.12 * W, 0.8 * H, 0.07 * m, true); addPad(0.5 * W, 0.78 * H, 0.1 * m, true); addPad(0.72 * W, 0.86 * H, 0.06 * m, true);
+  if (typeof refreshTargets === 'function') refreshTargets();
   save();
 }
 function load() {
@@ -1154,8 +1633,10 @@ function load() {
   if (!sc || !(sc.W > 0 && sc.H > 0) || (!sc.strings?.length && !sc.pads?.length) ||
     !sc.strings.every(s => ok(s.a?.x) && ok(s.a?.y) && ok(s.b?.x) && ok(s.b?.y)) || !sc.pads.every(p => ok(p.x) && ok(p.y) && ok(p.r))) return seed();
   const kx = W / sc.W, ky = H / sc.H, km = Math.min(W, H) / Math.min(sc.W, sc.H);
-  sc.strings.forEach(s => addString({ x: s.a.x * kx, y: s.a.y * ky }, { x: s.b.x * kx, y: s.b.y * ky }, true));
-  sc.pads.forEach(p => addPad(p.x * kx, p.y * ky, p.r * km, true));
+  sc.strings.forEach(s => addString({ x: s.a.x * kx, y: s.a.y * ky }, { x: s.b.x * kx, y: s.b.y * ky }, true, s.cfg, !!s.silent));
+  sc.pads.forEach(p => addPad(p.x * kx, p.y * ky, p.r * km, true, p.cfg));
+  restorePins(sc.strings, sc.pads);
+  if (typeof refreshTargets === 'function') refreshTargets();
 }
 const TRASH = () => ({ x: 46, y: H - 46, r: 30 });
 const inTrash = p => dist(p, TRASH()) < TRASH().r + 12;
@@ -1178,6 +1659,7 @@ function hitTest(p, reach = 26) {                   // what a pinch or a click a
   return null;
 }
 const lastTune = new Map();
+const shouldTunePreview = () => S.play.tunePreview === 'always' || (S.play.tunePreview === 'edit' && editMode);
 function moveHeld(grab, p) {                        // move what is held; play it softly when it lands on a new note
   const o = grab.obj, dx = p.x - grab.last.x, dy = p.y - grab.last.y; grab.last = { ...p };
   let changed;
@@ -1185,9 +1667,36 @@ function moveHeld(grab, p) {                        // move what is held; play i
   else if (grab.kind === 'string') { o.a.x += dx; o.a.y += dy; o.b.x += dx; o.b.y += dy; changed = tuneString(o); }
   else { o.x += dx; o.y += dy; changed = tunePad(o); }
   const now = performance.now();
-  if (changed && now - (lastTune.get(o) || 0) > 110) { lastTune.set(o, now); grab.kind === 'pad' ? strike(o, 0.2, 0.25) : pluck(o, 0.5, 0.25); }
+  if (changed && shouldTunePreview() && now - (lastTune.get(o) || 0) > 110) { lastTune.set(o, now); grab.kind === 'pad' ? strike(o, 0.2, 0.25) : pluck(o, 0.5, 0.25); }
 }
-function release(grab, p) { if (inTrash(p)) remove(grab.obj); else save(); }
+function release(grab, p) {
+  if (inTrash(p)) { resetSnapHold(); remove(grab.obj); return; }
+  if (grab.kind === 'end') {
+    const pf = grab.end === 'a' ? 'pinA' : 'pinB';
+    if (snapHold.armed && snapHold.pin) {
+      grab.obj[pf] = { ...snapHold.pin };
+      if (snapHold.pt) grab.obj[grab.end] = { ...snapHold.pt };
+      tuneString(grab.obj);
+      if (isBodyPin(snapHold.pin) && camera && window.__makePose && !poseTask) window.__makePose();
+    } else {
+      grab.obj[pf] = null;
+    }
+    resetSnapHold();
+    if (typeof refreshTargets === 'function') refreshTargets();
+  } else if (grab.kind === 'pad') {
+    if (snapHold.armed && snapHold.pin) {
+      grab.obj.pin = { ...snapHold.pin };
+      if (snapHold.pt) { grab.obj.x = snapHold.pt.x; grab.obj.y = snapHold.pt.y; }
+      tunePad(grab.obj);
+      if (isBodyPin(snapHold.pin) && camera && window.__makePose && !poseTask) window.__makePose();
+    } else {
+      grab.obj.pin = null;
+    }
+    resetSnapHold();
+    if (typeof refreshTargets === 'function') refreshTargets();
+  }
+  save();
+}
 
 // ─── hands ──────────────────────────────────────────────────────────────────────────────────────────────
 let M = null, handsTask = null, faceTask = null, poseTask = null, posePts = null, camera = false;
@@ -1202,10 +1711,26 @@ const FILMS = {
 let film = null;                                    // the FILMS entry playing in place of the camera, if any
 let fit = { ox: 0, oy: 0, dw: W, dh: H };
 const toScreen = l => ({ x: fit.ox + (film ? l.x : 1 - l.x) * fit.dw, y: fit.oy + l.y * fit.dh });   // the camera mirrored (you see yourself); a film as it is
-const newHand = () => ({ present: false, side: '', pts: null, pinch: false, pinchPt: null, pd: 9, scale: 80, state: null, grab: null, tips: {}, curl: {}, armedCurl: {}, curlTarget: null, t: 0, grace: 0, holdProgress: 0, holdTarget: null, holdAnchor: null, holdT: 0 });
+const newHand = () => ({ present: false, side: '', pts: null, pinch: false, fist: false, pinchPt: null, pd: 9, scale: 80, state: null, grab: null, tips: {}, curl: {}, armedCurl: {}, curlTarget: null, otherClosed: [false, false, false], otherCurled: 0, t: 0, grace: 0, holdProgress: 0, holdTarget: null, holdAnchor: null, holdT: 0 });
 const hands = [newHand(), newHand()];
+const hush = { progress: 0, armed: true, t: 0, c: null, flash: null };
+const delHold = { obj: null, kind: null, p1: null, p2: null, progress: 0, t: 0 };
 let editMode = false;
 let editFocus = null;                               // the string/pad soloed for testing in Edit Mode
+let frozen = false, freezeCanvas = null;            // freeze live video & landmarks to build around a pose
+function setFrozen(on) {
+  frozen = !!on;
+  if (frozen && camera && video.videoWidth) {
+    if (!freezeCanvas) freezeCanvas = document.createElement('canvas');
+    freezeCanvas.width = video.videoWidth; freezeCanvas.height = video.videoHeight;
+    freezeCanvas.getContext('2d').drawImage(video, 0, 0);
+  }
+  const btn = $('freeze-btn');
+  if (btn) { btn.textContent = frozen ? 'FROZEN' : 'FREEZE'; btn.classList.toggle('on', frozen); }
+  status(frozen
+    ? 'FROZEN — pose & landmarks held; draw or snap strings around your pose with mouse (F to unfreeze)'
+    : (editMode ? 'EDIT MODE (others muted) — stretch/test string, click any element to solo it (E or Esc to exit)' : 'LIVE — tracking resumed'));
+}
 const twoPinch = { progress: 0, t: 0 };             // hold two-hand pinch 2s -> new string + Edit Mode
 let draft = null;                                   // a string being stretched between two pinches
 const heart = { progress: 0, armed: true, away: 0, c: null, r: 0 };
@@ -1259,7 +1784,11 @@ function updateHands(res, now) {
     h.pd = dist(h.pts[4], h.pts[8]) / h.scale;
     h.pinchPt = mid(h.pts[4], h.pts[8]);
     const was = h.pinch;
-    h.pinch = was ? h.pd < 0.5 : h.pd < 0.28;
+    // Detect which & how many of the other 3 fingers (middle=12, ring=16, pinky=20) are closed
+    h.otherClosed = [12, 16, 20].map(tip => measureCurl(h, tip) > 0.52);
+    h.otherCurled = h.otherClosed.reduce((sum, c) => sum + (c ? 1 : 0), 0);
+    h.fist = h.otherCurled === 3 && measureCurl(h, 8) > 0.52;
+    h.pinch = !h.fist && (was ? h.pd < 0.5 : h.pd < 0.28);
     const holdDt = Math.min(0.1, (now - (h.holdT || now)) / 1000);
     h.holdT = now;
 
@@ -1333,7 +1862,7 @@ function updateHands(res, now) {
   }
   if (draft && !draft.mouse) {
     draft.a = { ...A.pinchPt }; draft.b = { ...B.pinchPt };
-    if (tuneString(draft) && now - (draft.lastBeep || 0) > 120) {
+    if (tuneString(draft) && shouldTunePreview() && now - (draft.lastBeep || 0) > 120) {
       draft.lastBeep = now;
       pluck(draft, 0.5, 0.3, { preview: true });
     }
@@ -1343,9 +1872,76 @@ function updateHands(res, now) {
   } else {
     heart.progress = 0;
     heart.pose = false;
-    if (S.play.clapEnabled) detectClap(now);
+    detectClap(now);
   }
+  detectHush(now);
+  detectPinchFistDelete(now);
   hands.forEach((h, i) => playWith(h, i, now));
+}
+function detectHush(now) {                          // thumbs touching opposite pinky tips -> fade out & flush all sounds
+  const [A, B] = hands;
+  const dt = Math.min(0.1, (now - (hush.t || now)) / 1000); hush.t = now;
+  let pose = false;
+  if (A.present && B.present) {
+    const hs = (A.scale + B.scale) / 2;
+    const d1 = dist(A.pts[4], B.pts[20]), d2 = dist(B.pts[4], A.pts[20]);
+    pose = d1 < 0.52 * hs && d2 < 0.52 * hs;
+    if (pose) hush.c = mid(mid(A.pts[4], B.pts[20]), mid(B.pts[4], A.pts[20]));
+  }
+  if (pose && hush.armed) {
+    hush.progress = Math.min(1, hush.progress + dt / 0.25);
+    if (hush.progress >= 1) {
+      hush.armed = false; hush.progress = 0;
+      flushAllSounds(hush.c);
+    }
+  } else {
+    hush.progress = Math.max(0, hush.progress - dt * 5);
+    if (!pose) hush.armed = true;
+  }
+}
+function detectPinchFistDelete(now) {               // pinch on one end + fist on other -> delete string; pinch + fist over pad -> delete pad
+  const [A, B] = hands;
+  const dt = Math.min(0.1, (now - (delHold.t || now)) / 1000); delHold.t = now;
+  let target = null, kind = null, p1 = null, p2 = null;
+  if (A.present && B.present && !draft) {
+    for (const [ph, fh] of [[A, B], [B, A]]) {
+      if (!ph.pinch || !fh.fist) continue;
+      const pp = ph.pinchPt, fp = palm(fh);
+      const rPinch = Math.max(36, ph.scale * 0.55), rFist = Math.max(52, fh.scale * 0.8);
+      // 1) Check strings: pinch near one endpoint, fist near the opposite endpoint
+      for (const s of strings) {
+        if ((dist(pp, s.a) < rPinch && dist(fp, s.b) < rFist) || (dist(pp, s.b) < rPinch && dist(fp, s.a) < rFist)) {
+          target = s; kind = 'string'; p1 = pp; p2 = fp; break;
+        }
+      }
+      if (target) break;
+      // 2) Check pads: pinch + fist both over the same pad
+      for (const p of pads) {
+        if (dist(pp, p) < p.r + 18 && dist(fp, p) < p.r + 28) {
+          target = p; kind = 'pad'; p1 = pp; p2 = fp; break;
+        }
+      }
+      if (target) break;
+    }
+  }
+  if (target) {
+    // Pause normal single-hand pinch grab while delete countdown is active
+    A.holdProgress = B.holdProgress = 0;
+    if (delHold.obj !== target) { delHold.obj = target; delHold.kind = kind; delHold.progress = 0; }
+    delHold.p1 = p1; delHold.p2 = p2;
+    delHold.progress = Math.min(1, delHold.progress + dt / Math.max(0.15, S.play.pinchHold));
+    if (delHold.progress >= 1) {
+      const victim = delHold.obj;
+      delHold.obj = null; delHold.kind = null; delHold.progress = 0;
+      A.grab = B.grab = null; A.state = B.state = null;
+      A.grace = B.grace = now + 300;
+      remove(victim);
+      status(`Deleted ${kind}`);
+    }
+  } else {
+    delHold.progress = Math.max(0, delHold.progress - dt * 4);
+    if (delHold.progress === 0) { delHold.obj = null; delHold.kind = null; }
+  }
 }
 function pinchStart(h) {
   const hit = hitTest(h.pinchPt, Math.max(22, h.scale * 0.35));
@@ -1398,7 +1994,8 @@ function detectClap(now) {                          // palms meeting fast: a cla
     clap.armed = false;
     const fx = A.pts[12].x - A.pts[0].x + B.pts[12].x - B.pts[0].x, fy = A.pts[12].y - A.pts[0].y + B.pts[12].y - B.pts[0].y;
     const at = mid(palm(A), palm(B)), L = Math.hypot(fx, fy) || 1;
-    throwBall(at, fx / L, fy / L, clamp(closing / 9, 0.3, 1));
+    clap.lastVec = { at, dx: fx / L, dy: fy / L };
+    signals.clap = clamp(closing / 9, 0.5, 1);
   }
 }
 function throwBall(at, dx, dy, power) {
@@ -1421,6 +2018,7 @@ function stepBalls(now, dt) {                       // fly, fall a little, bounc
     b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt;
     const speed = Math.hypot(b.vx, b.vy), vel = clamp(speed / 1600, 0.15, 1);
     for (const s of strings) {
+      if (s.silent) continue;
       const t = segCross(prev, b, s.a, s.b);
       if (t < 0.02 || t > 0.98 || now - (b.hits.get(s) || 0) < 80) continue;
       b.hits.set(s, now); pluck(s, t, vel);
@@ -1462,27 +2060,41 @@ function drawBalls(now) {
 }
 
 const FINGER_CHAINS = { 4: [1, 2, 3, 4], 8: [5, 6, 7, 8], 12: [9, 10, 11, 12], 16: [13, 14, 15, 16], 20: [17, 18, 19, 20] };
-function measureCurl(h, tip) {                      // 0 = straight/extended, 1 = fully bent/curled (sensitive to small bends)
+function measureCurl(h, tip) {                      // 0 = straight/extended, ~0.5 = 90 deg harp arch, 1 = folded into palm
   const chain = FINGER_CHAINS[tip]; if (!chain || !h.pts) return 0;
+  const wrist = h.pts[0];
   const [mcp, pip, dip, t] = chain.map(idx => h.pts[idx]);
   const bendAngle = (a, b, c) => {
     const v1x = b.x - a.x, v1y = b.y - a.y, v2x = c.x - b.x, v2y = c.y - b.y;
     const n1 = Math.hypot(v1x, v1y) || 1, n2 = Math.hypot(v2x, v2y) || 1;
-    return Math.acos(clamp((v1x * v2x + v1y * v2y) / (n1 * n2), -1, 1));   // 0 rad = straight, pi/2 = 90 deg
+    return Math.acos(clamp((v1x * v2x + v1y * v2y) / (n1 * n2), -1, 1));
   };
-  const a1 = bendAngle(mcp, pip, dip), a2 = bendAngle(pip, dip, t);
-  const angleCurl = clamp((a1 + a2 - 0.14) / 2.2, 0, 1);                   // ~8 deg baseline -> smooth 0..1
-  const tipMcp = dist(t, mcp) / (h.scale * (tip === 4 ? 0.68 : 0.94));
-  const distCurl = clamp((1.02 - tipMcp) / 0.72, 0, 1);
-  return clamp(Math.max(angleCurl, 0.7 * angleCurl + 0.3 * distCurl), 0, 1);
+  // Overall finger angle MCP->PIP vs PIP->TIP: 0 = straight, pi/2 = 90 deg, pi = folded back into palm
+  const mainTheta = bendAngle(mcp, pip, t);
+  const jointSum = bendAngle(mcp, pip, dip) + bendAngle(pip, dip, t);
+  const angleBend = clamp(Math.max(mainTheta / Math.PI, (jointSum - 0.14) / 2.9), 0, 1);
+  // Palm-tuck detection: when folded into a fist, fingertip is closer to wrist than the middle knuckle (PIP)
+  const dTipW = dist(t, wrist), dPipW = Math.max(1, dist(pip, wrist));
+  const tuckRatio = dTipW / dPipW;                  // >1.25 extended, ~1.05 at 90 deg arch, <0.92 folded in palm
+  const tuckBend = tuckRatio < 0.96 ? clamp(0.62 + (0.96 - tuckRatio) * 1.4, 0.62, 1) : 0;
+  return clamp(Math.max(angleBend, tuckBend), 0, 1);
 }
+function archScore(bend) {                          // smooth bell curve: 0 at extended (0) and folded fist (1), max 1.0 at ~90 deg (0.5)
+  const d = Math.abs(bend - 0.5) / 0.46;
+  return d >= 1 ? 0 : 0.5 * (1 + Math.cos(Math.PI * d));
+}
+const fingerLevel = (h, tip) => {
+  const c = h.curl[tip] || 0;
+  return S.play.pluckMode === 'arch' ? archScore(c) : c;
+};
 
-function playWith(h, i, now) {                      // virtual-depth crossing, state-change crossing, and/or finger-curl plucking
+function playWith(h, i, now) {                      // virtual-depth crossing, 90 deg arch bell curve, state-change crossing, and/or finger-curl plucking
   if (!h.present) return;
   const handAllowed = S.play.activeHands === 'both' || !h.side || h.side === S.play.activeHands;
-  const busy = !handAllowed || h.pinch || h.state || now < h.grace || heart.pose || h.holdProgress > 0.04 || twoPinch.progress > 0.04;
+  const busy = !handAllowed || h.pinch || h.fist || h.state || now < h.grace || heart.pose || h.holdProgress > 0.04 || twoPinch.progress > 0.04 || hush.progress > 0.04 || delHold.progress > 0.04;
   const mode = S.play.pluckMode;
-  const useCross = mode === 'cross' || mode === 'state' || mode === 'both';
+  const useArch = mode === 'arch';
+  const useCross = mode === 'cross' || mode === 'arch' || mode === 'state' || mode === 'both';
   const useState = mode === 'state';
   const useCurl = mode === 'curl' || mode === 'both';
   const thresh = S.play.curlThresh;
@@ -1491,9 +2103,17 @@ function playWith(h, i, now) {                      // virtual-depth crossing, s
   h.curlTarget = null;
   let maxSpd = 0;
 
-  const bendVel = (curlVal, speedVel) => {
+  const bendVel = (lvl, speedVel) => {
+    if (useArch) {
+      // Smooth 0->max volume envelope above threshold, peaking at ~90 deg arch
+      const env = clamp((lvl - thresh) / Math.max(0.08, 1 - thresh), 0, 1);
+      const shaped = env ** 0.85;
+      return S.play.bendStrength
+        ? clamp(0.10 + 0.90 * shaped, 0.08, 1)
+        : clamp(0.12 + 0.68 * shaped + 0.20 * speedVel, 0.10, 1);
+    }
     if (!S.play.bendStrength) return speedVel;
-    const b = clamp((curlVal - thresh * 0.4) / Math.max(0.25, 0.75 - thresh * 0.4), 0, 1);
+    const b = clamp((lvl - thresh * 0.4) / Math.max(0.25, 0.75 - thresh * 0.4), 0, 1);
     return clamp(0.2 + 0.65 * b + 0.15 * speedVel, 0.18, 1);
   };
 
@@ -1506,6 +2126,8 @@ function playWith(h, i, now) {                      // virtual-depth crossing, s
     const prevCurl = h.curl[tip] ?? rawCurl;
     const curl = prevCurl + 0.55 * (rawCurl - prevCurl);
     h.curl[tip] = curl;
+    const lvl = useArch ? archScore(curl) : curl;
+    const prevLvl = useArch ? archScore(prevCurl) : prevCurl;
     const hyst = Math.min(0.14, Math.max(0.04, thresh * 0.45));
     const extThresh = Math.max(0.03, thresh - hyst);
     if (curl < extThresh) h.armedCurl[tip] = true;
@@ -1515,16 +2137,18 @@ function playWith(h, i, now) {                      // virtual-depth crossing, s
     maxSpd = Math.max(maxSpd, speed / (h.scale * 10));
     const speedVel = clamp(speed / (h.scale * 14), 0.16, 1);
 
-    // 1) Crossing pluck (with optional bend depth gate and/or side-to-side state change)
+    // 1) Crossing pluck (virtual-depth gate, 90 deg arch envelope, or side-to-side state change)
     if (useCross && speed >= h.scale * S.play.minSpeed) {
-      const engaged = thresh <= 0.005 || curl >= thresh || prevCurl >= thresh;
+      const engaged = useArch
+        ? (lvl >= Math.max(0.02, thresh))
+        : (thresh <= 0.005 || lvl >= thresh || prevLvl >= thresh);
       const stateChanged = useState && (
-        (prevCurl < thresh && curl >= thresh) ||
-        (prevCurl >= thresh && curl < thresh) ||
-        Math.abs(curl - prevCurl) >= Math.max(0.035, thresh * 0.35)
+        (prevLvl < thresh && lvl >= thresh) ||
+        (prevLvl >= thresh && lvl < thresh) ||
+        Math.abs(lvl - prevLvl) >= Math.max(0.035, thresh * 0.35)
       );
       if (engaged || stateChanged) {
-        const vel = bendVel(Math.max(curl, prevCurl), speedVel);
+        const vel = bendVel(useArch ? lvl : Math.max(lvl, prevLvl), speedVel);
         for (const s of strings) {
           const t = segCross(prev, cur, s.a, s.b);
           if (t < 0.04 || t > 0.96) continue;
@@ -1540,6 +2164,7 @@ function playWith(h, i, now) {                      // virtual-depth crossing, s
       const effThresh = Math.max(0.06, thresh);
       let bestS = null, bestD = S.play.curlReach, bestT = 0.5;
       for (const s of strings) {
+        if (s.silent) continue;
         const { d, t } = segDist(cur, s.a, s.b);
         if (d < bestD && t > 0.03 && t < 0.97) { bestD = d; bestS = s; bestT = t; }
       }
@@ -1640,8 +2265,8 @@ async function startCamera(filmKey) {
     handsTask = await make(M.HandLandmarker, mpModels.hands, { numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
     status(film ? 'film: ' + film.note + ' · the mouse plays: drag a string, move across to pluck' : 'show both hands');
     make(M.FaceLandmarker, mpModels.face, { numFaces: 1, outputFaceBlendshapes: true }).then(t => { faceTask = t; }).catch(() => {});
-    window.__makePose = () => poseTask || make(M.PoseLandmarker, mpModels.pose, { numPoses: 1 }).then(t => (poseTask = t));
-    if (S.skeleton === 'full') window.__makePose();
+    window.__makePose = () => poseTask || make(M.PoseLandmarker, mpModels.pose, { numPoses: 1, outputSegmentationMasks: true }).then(t => (poseTask = t));
+    if (S.showBody || S.silhouette || hasBodyPins()) window.__makePose();
   } catch (e) { status('the tracker did not load (' + e.message + '); the mouse still plays'); }
   return true;
 }
@@ -1651,6 +2276,8 @@ const status = t => { statusText = t; $('status').textContent = t; };
 // ─── mouse and touch ────────────────────────────────────────────────────────────────────────────────────
 const mouse = { p: null, down: null, grab: null, pad: false, moved: false, t: 0 };
 cv.addEventListener('pointerdown', e => {
+  hideCtxMenu();
+  if (e.button !== 0) return;
   initAudio();
   const p = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId);
   mouse.down = p; mouse.moved = false; mouse.pad = e.shiftKey;
@@ -1658,6 +2285,7 @@ cv.addEventListener('pointerdown', e => {
   mouse.grab = hit ? { ...hit, last: { ...p } } : null;
   if (hit) {
     if (editMode) editFocus = hit.obj;
+    selectItem(hit.obj);
     if (hit.kind === 'pad') strike(hit.obj, clamp(dist(p, hit.obj) / hit.obj.r), 0.75, Math.atan2(p.y - hit.obj.y, p.x - hit.obj.x));
   } else {
     draft = { a: { ...p }, b: { ...p }, mouse: true, pad: e.shiftKey };
@@ -1709,10 +2337,65 @@ const pointerUp = e => {
 };
 cv.addEventListener('pointerup', pointerUp);
 cv.addEventListener('pointercancel', pointerUp);
-cv.addEventListener('dblclick', e => { const hit = hitTest({ x: e.clientX, y: e.clientY }); if (hit) remove(hit.obj); });
+cv.addEventListener('dblclick', e => { if (!e.ctrlKey) return; const hit = hitTest({ x: e.clientX, y: e.clientY }); if (hit) remove(hit.obj); });
+const ctxEl = $('ctx-menu');
+function hideCtxMenu() { if (ctxEl) ctxEl.hidden = true; }
+function showCtxMenu(x, y, title, items) {
+  ctxEl.innerHTML = '';
+  if (title) {
+    const hdr = document.createElement('div'); hdr.className = 'ctx-hdr'; hdr.textContent = title;
+    ctxEl.appendChild(hdr);
+  }
+  for (const it of items) {
+    const b = document.createElement('button');
+    b.textContent = it.label;
+    if (it.danger) b.className = 'danger';
+    b.onclick = () => { hideCtxMenu(); it.on(); };
+    ctxEl.appendChild(b);
+  }
+  ctxEl.hidden = false;
+  const r = ctxEl.getBoundingClientRect();
+  ctxEl.style.left = Math.min(x, W - r.width - 8) + 'px';
+  ctxEl.style.top = Math.min(y, H - r.height - 8) + 'px';
+}
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const p = { x: e.clientX, y: e.clientY };
+  const hit = hitTest(p);
+  if (hit && (hit.kind === 'string' || hit.kind === 'end')) {
+    const s = hit.obj, idx = strings.indexOf(s) + 1;
+    const items = [
+      { label: 'Select & configure', on: () => { selectItem(s); selectTab('strings'); } },
+      { label: s.silent ? 'Unmute string' : 'Mute (helper line)', on: () => { s.silent = !s.silent; refreshTargets(); save(); } },
+    ];
+    if (!s.silent) items.push({ label: 'Pluck string', on: () => { initAudio(); pluck(s, 0.35, 0.75, { preview: true }); } });
+    if (s.pinA || s.pinB) items.push({ label: 'Detach endpoints', on: () => { s.pinA = s.pinB = null; refreshTargets(); save(); } });
+    items.push({ label: 'Delete string', danger: true, on: () => remove(s) });
+    showCtxMenu(p.x, p.y, `${s.silent ? 'Helper' : 'String'} #${idx}${s.silent ? '' : ' (' + noteName(s.midi) + ')'}`, items);
+  } else if (hit && hit.kind === 'pad') {
+    const pd = hit.obj, idx = pads.indexOf(pd) + 1;
+    const pItems = [
+      { label: 'Select & configure', on: () => { selectItem(pd); selectTab('pads'); } },
+      { label: 'Strike pad', on: () => { initAudio(); strike(pd, 0.3, 0.78, 0.5, { preview: true }); } },
+    ];
+    if (pd.pin) pItems.push({ label: 'Detach pad', on: () => { pd.pin = null; refreshTargets(); save(); } });
+    pItems.push({ label: 'Delete pad', danger: true, on: () => remove(pd) });
+    showCtxMenu(p.x, p.y, `Pad #${idx} (${noteName(pd.midi)} · ${pd.mat})`, pItems);
+  } else {
+    showCtxMenu(p.x, p.y, 'Canvas', [
+      { label: 'Add string here', on: () => { initAudio(); const s = addString({ x: p.x - 110, y: p.y }, { x: p.x + 110, y: p.y }); selectItem(s); } },
+      { label: 'Add pad here', on: () => { initAudio(); const pd = addPad(p.x, p.y, Math.max(36, Math.min(W, H) * 0.065)); selectItem(pd); } },
+      { label: 'Throw ball here', on: () => { initAudio(); throwBall(p, 0, -1, 0.7); } },
+      { label: 'Flush all sounds', on: () => flushAllSounds(p) },
+    ]);
+  }
+});
+addEventListener('pointerdown', e => { if (!ctxEl.hidden && !ctxEl.contains(e.target)) hideCtxMenu(); });
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !ctxEl.hidden) { hideCtxMenu(); return; }
   if (['SELECT', 'INPUT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName) || !$('mapper').hidden) return;
   if (e.key === 'e' || e.key === 'E') setEditMode(!editMode);
+  if (e.key === 'f' || e.key === 'F') setFrozen(!frozen);
   if (e.key === 'Escape' && editMode) setEditMode(false);
   if (e.key === 'h' || e.key === 'H') $('help').classList.toggle('hidden');
   if ((e.key === 'v' || e.key === 'V') && !e.repeat) { initAudio(); vocGate = true; }
@@ -1721,7 +2404,12 @@ addEventListener('keydown', e => {
     const v = mouse.v || { x: 0, y: -1 }, L = Math.hypot(v.x, v.y) || 1;
     throwBall(mouse.p, v.x / L, v.y / L, 0.6);
   }
-  if (e.key === 'Backspace' || e.key === 'Delete') { const o = history.at(-1); if (o) remove(o); }
+  if (e.key === 'Backspace' || e.key === 'Delete') {
+    const sel = (lastSelected && (strings.includes(lastSelected) || pads.includes(lastSelected)))
+      ? lastSelected
+      : (activeTab === 'pads' ? getSelPad() : activeTab === 'strings' ? getSelStr() : null) || getSelStr() || getSelPad() || history.at(-1);
+    if (sel) { lastSelected = null; remove(sel); }
+  }
 });
 addEventListener('keyup', e => { if (e.key === 'v' || e.key === 'V') vocGate = false; });
 
@@ -1731,8 +2419,13 @@ const fmtPct = v => Math.round(v * 100) + '%';
 const fmtSec = v => Number(v).toFixed(1) + 's';
 
 // Tab switching & panel collapse
+let activeTab = 'setup';
+let selStrId = null, selPadId = null, lastSelected = null;
+const getSelStr = () => strings.find(s => s.id === selStrId) || null;
+const getSelPad = () => pads.find(p => p.id === selPadId) || null;
 const tabBtns = [...document.querySelectorAll('.tab-btn')];
 function selectTab(name) {
+  activeTab = name;
   tabBtns.forEach(b => {
     const on = b.dataset.tab === name;
     b.classList.toggle('active', on);
@@ -1741,6 +2434,18 @@ function selectTab(name) {
     if (pane) pane.classList.toggle('active', on);
   });
   store.set('airstrings-tab', name);
+}
+function selectItem(obj) {
+  if (!obj) return;
+  lastSelected = obj;
+  if (strings.includes(obj)) {
+    selStrId = obj.id;
+    if (activeTab === 'pads') selectTab('strings');
+  } else if (pads.includes(obj)) {
+    selPadId = obj.id;
+    if (activeTab === 'strings') selectTab('pads');
+  }
+  refreshTargets();
 }
 tabBtns.forEach(b => { b.onclick = () => selectTab(b.dataset.tab); });
 const savedTab = store.get('airstrings-tab');
@@ -1754,25 +2459,37 @@ $('panel-toggle').onclick = () => {
 // Core Setup controls
 NAMES.forEach((n, i) => $('s-root').add(new Option(n, i)));
 Object.keys(SCALES).forEach(n => $('s-scale').add(new Option(n, n)));
-const CORE_FMTS = { octave: v => 'C' + v, sustain: fmtSec, reverb: fmtPct, mirror: fmtPct };
+const CORE_FMTS = { octave: v => 'C' + v, reverb: fmtPct, mirror: fmtPct };
 function syncCoreUI() {
-  for (const k of ['root', 'scale', 'octave', 'pitchFrom', 'sustain', 'reverb', 'fingers', 'mirror', 'skeleton', 'face']) {
+  for (const k of ['root', 'scale', 'octave', 'reverb', 'fingers', 'videoStyle', 'mirror', 'showHands', 'showFace', 'showBody', 'silhouette', 'labels', 'face']) {
     const el = $('s-' + k); if (!el) continue;
     if (el.type === 'checkbox') el.checked = S[k]; else el.value = S[k];
     const ve = $('v-' + k); if (ve && CORE_FMTS[k]) ve.textContent = CORE_FMTS[k](S[k]);
   }
+  const so = $('stipple-opts'); if (so) so.style.display = S.videoStyle === 'stipple' ? 'block' : 'none';
+  if (typeof syncStrUI === 'function') syncStrUI();
 }
-for (const k of ['root', 'scale', 'octave', 'pitchFrom', 'sustain', 'reverb', 'fingers', 'mirror', 'skeleton', 'face']) {
+for (const k of ['root', 'scale', 'octave', 'reverb', 'fingers', 'videoStyle', 'mirror', 'showHands', 'showFace', 'showBody', 'silhouette', 'labels', 'face']) {
   const el = $('s-' + k); if (!el) continue;
   el.addEventListener('input', () => {
     S[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' || k === 'root' ? +el.value : el.value;
     const ve = $('v-' + k); if (ve && CORE_FMTS[k]) ve.textContent = CORE_FMTS[k](S[k]);
-    if (['root', 'scale', 'octave', 'pitchFrom'].includes(k)) { tuneAll(); PM_BINDINGS.forEach(f => f()); }
+    if (k === 'videoStyle') { const so = $('stipple-opts'); if (so) so.style.display = S.videoStyle === 'stipple' ? 'block' : 'none'; }
+    if (['root', 'scale', 'octave'].includes(k)) { tuneAll(); PM_BINDINGS.forEach(f => f()); }
     if (k === 'reverb' && send) send.gain.value = S.reverb;
-    if (k === 'skeleton' && S.skeleton === 'full' && window.__makePose) window.__makePose();
+    if ((k === 'showBody' || k === 'silhouette') && S[k] && window.__makePose) window.__makePose();
+    if (k === 'showHands' && !S.showHands) hands.forEach(h => { h.present = false; h.tips = {}; });
+    if (k === 'showBody' && !S.showBody && !S.silhouette && !hasBodyPins()) posePts = null;
     saveSettings();
   });
 }
+$('btn-sil-only').onclick = () => {
+  S.showHands = false; S.showFace = false; S.showBody = false; S.face = false; S.silhouette = true;
+  hands.forEach(h => { h.present = false; h.tips = {}; });
+  face.present = false;
+  if (window.__makePose) window.__makePose();
+  syncCoreUI(); saveSettings();
+};
 
 // Helper for binding nested physical modeling / interaction controls
 const PM_BINDINGS = [];
@@ -1795,41 +2512,296 @@ function bindSub(objKey, prop, id, valId, fmt, onChange) {
   });
 }
 
-// Strings physical modeling controls
-bindSub('str', 'dampBias', 'pm-str-damp', 'v-str-damp', v => (v > 0 ? '+' : '') + v.toFixed(2));
-bindSub('str', 'angleTone', 'pm-str-angle', 'v-str-angle', fmtPct, () => strings.forEach(tuneString));
-bindSub('str', 'bright', 'pm-str-bright', 'v-str-bright', fmtPct);
-bindSub('str', 'comb', 'pm-str-comb', 'v-str-comb', fmtPct);
-bindSub('str', 'body', 'pm-str-body', 'v-str-body', fmtPct);
-bindSub('str', 'gain', 'pm-str-gain', 'v-str-gain', fmtPct);
+// Per-string & per-pad preset + settings controls
+$('str-preset').add(new Option('Custom', ''));
+Object.keys(STRING_PRESETS).forEach(n => $('str-preset').add(new Option(n, n)));
+$('pad-preset').add(new Option('Custom', ''));
+Object.keys(PAD_PRESETS).forEach(n => $('pad-preset').add(new Option(n, n)));
+
+const fmtOct = v => (v > 0 ? '+' : '') + Number(v).toFixed(2).replace(/\.00$/, '') + 'o';
+const STR_CTRLS = [
+  ['pitchFrom', 's-pitchFrom', null, null],
+  ['baseOct', 'pm-str-oct', 'v-str-oct', v => 'Oct ' + v],
+  ['basePitch', 'pm-str-deg', 'v-str-deg', (v, cfg) => noteName(clamp(12 * ((cfg.baseOct ?? S.octave) + 2) + (((v % 12) + 12) % 12), 0, 127))],
+  ['pitchRange', 'pm-str-prange', 'v-str-prange', fmtOct],
+  ['sustain', 's-sustain', 'v-sustain', fmtSec],
+  ['dampBias', 'pm-str-damp', 'v-str-damp', v => (v > 0 ? '+' : '') + v.toFixed(2)],
+  ['angleTone', 'pm-str-angle', 'v-str-angle', fmtPct],
+  ['bright', 'pm-str-bright', 'v-str-bright', fmtPct],
+  ['comb', 'pm-str-comb', 'v-str-comb', fmtPct],
+  ['body', 'pm-str-body', 'v-str-body', fmtPct],
+  ['gain', 'pm-str-gain', 'v-str-gain', fmtPct],
+];
+const PAD_CTRLS = [
+  ['pitchFrom', 'pm-pad-pitchFrom', null, null],
+  ['baseOct', 'pm-pad-oct', 'v-pad-oct', v => 'Oct ' + v],
+  ['basePitch', 'pm-pad-deg', 'v-pad-deg', (v, cfg) => noteName(clamp(12 * ((cfg.baseOct ?? Math.max(-2, S.octave - 1)) + 2) + (((v % 12) + 12) % 12), 0, 127))],
+  ['pitchRange', 'pm-pad-prange', 'v-pad-prange', fmtOct],
+  ['matMode', 'pm-pad-mat', null, null],
+  ['ring', 'pm-pad-ring', 'v-pad-ring', v => v.toFixed(2) + '×'],
+  ['mallet', 'pm-pad-mallet', 'v-pad-mallet', fmtPct],
+  ['spread', 'pm-pad-spread', 'v-pad-spread', v => v.toFixed(2) + '×'],
+  ['hdamp', 'pm-pad-hdamp', 'v-pad-hdamp', v => v.toFixed(2)],
+  ['drop', 'pm-pad-drop', 'v-pad-drop', fmtPct],
+  ['edge', 'pm-pad-edge', 'v-pad-edge', fmtPct],
+  ['gain', 'pm-pad-gain', 'v-pad-gain', fmtPct],
+];
+
+function pinToVal(pin) {
+  if (!pin) return '';
+  if (pin.type === 'body') return 'body:' + pin.key;
+  if (pin.type === 'bone') return `bone:${pin.key}`;
+  if (pin.type === 'string') {
+    const tTag = pin.t <= 0.15 ? '0' : pin.t >= 0.85 ? '1' : '0.5';
+    return `str:${pin.id}:${tTag}`;
+  }
+  return '';
+}
+function valToPin(val) {
+  if (!val) return null;
+  if (val.startsWith('body:')) return { type: 'body', key: val.slice(5) };
+  if (val.startsWith('bone:')) return { type: 'bone', key: val.slice(5), t: 0.5 };
+  if (val.startsWith('str:')) {
+    const [, idStr, tStr] = val.split(':');
+    return { type: 'string', id: +idStr, t: +tStr };
+  }
+  return null;
+}
+function fillPinSelect(el, selfStr, pin) {
+  if (!el) return;
+  el.innerHTML = '';
+  el.add(new Option('Free (space)', ''));
+  const ogB = document.createElement('optgroup'); ogB.label = 'Body landmarks';
+  BODY_ANCHORS.forEach(a => ogB.appendChild(new Option(a.label, 'body:' + a.key)));
+  el.appendChild(ogB);
+  const ogBone = document.createElement('optgroup'); ogBone.label = 'Skeleton lines (mid)';
+  BODY_BONES.forEach(b => ogBone.appendChild(new Option(b.label, 'bone:' + b.key)));
+  el.appendChild(ogBone);
+  const others = strings.map((st, idx) => ({ st, idx })).filter(x => x.st !== selfStr);
+  if (others.length) {
+    const ogS = document.createElement('optgroup'); ogS.label = 'Strings & helpers';
+    others.forEach(({ st, idx }) => {
+      const lbl = st.silent ? `Helper #${idx + 1}` : `String #${idx + 1} (${noteName(st.midi)})`;
+      ogS.appendChild(new Option(lbl + ' · A', `str:${st.id}:0`));
+      ogS.appendChild(new Option(lbl + ' · Mid', `str:${st.id}:0.5`));
+      ogS.appendChild(new Option(lbl + ' · B', `str:${st.id}:1`));
+    });
+    el.appendChild(ogS);
+  }
+  const v = pinToVal(pin);
+  el.value = [...el.options].some(o => o.value === v) ? v : '';
+}
+
+function syncStrUI() {
+  const s = getSelStr(), cfg = strCfg(s);
+  for (const [k, id, vid, fmt] of STR_CTRLS) {
+    const el = $(id), ve = vid ? $(vid) : null;
+    if (el) el.value = cfg[k];
+    if (ve && fmt) ve.textContent = fmt(cfg[k], cfg);
+  }
+  $('str-preset').value = (s ? s.cfg?.preset : S.str.preset) || '';
+  $('str-scope-btn').textContent = s ? 'Use global defaults' : 'Apply to all strings';
+  const wrap = $('str-attach-wrap');
+  if (wrap) {
+    wrap.style.display = s ? 'block' : 'none';
+    if (s) {
+      $('str-silent').checked = !!s.silent;
+      fillPinSelect($('str-pin-a'), s, s.pinA);
+      fillPinSelect($('str-pin-b'), s, s.pinB);
+    }
+  }
+}
+function syncPadUI() {
+  const p = getSelPad(), cfg = padCfg(p);
+  for (const [k, id, vid, fmt] of PAD_CTRLS) {
+    const el = $(id), ve = vid ? $(vid) : null;
+    if (el) el.value = cfg[k];
+    if (ve && fmt) ve.textContent = fmt(cfg[k], cfg);
+  }
+  $('pad-preset').value = (p ? p.cfg?.preset : S.pad.preset) || '';
+  $('pad-scope-btn').textContent = p ? 'Use global defaults' : 'Apply to all pads';
+  const pw = $('pad-attach-wrap');
+  if (pw) {
+    pw.style.display = p ? 'block' : 'none';
+    if (p) fillPinSelect($('pad-pin'), null, p.pin);
+  }
+}
+function refreshTargets() {
+  const st = $('str-target'), pt = $('pad-target');
+  if (st) {
+    st.innerHTML = '';
+    st.add(new Option('All strings (defaults)', ''));
+    strings.forEach((s, idx) => {
+      const tag = s.silent ? ' · muted' : (s.cfg?.preset ? ` · ${s.cfg.preset}` : (s.cfg ? ' · custom' : ''));
+      st.add(new Option(`${s.silent ? 'Helper' : 'String'} #${idx + 1} (${s.silent ? 'silent' : noteName(s.midi) + tag})`, String(s.id)));
+    });
+    st.value = getSelStr() ? String(selStrId) : '';
+  }
+  if (pt) {
+    pt.innerHTML = '';
+    pt.add(new Option('All pads (defaults)', ''));
+    pads.forEach((p, idx) => {
+      const tag = p.cfg?.preset ? ` · ${p.cfg.preset}` : ` · ${p.mat}`;
+      pt.add(new Option(`Pad #${idx + 1} (${noteName(p.midi)}${tag})`, String(p.id)));
+    });
+    pt.value = getSelPad() ? String(selPadId) : '';
+  }
+  syncStrUI();
+  syncPadUI();
+}
+PM_BINDINGS.push(syncStrUI, syncPadUI);
+
+$('str-target').onchange = e => { selStrId = e.target.value ? +e.target.value : null; lastSelected = getSelStr(); syncStrUI(); };
+$('pad-target').onchange = e => { selPadId = e.target.value ? +e.target.value : null; lastSelected = getSelPad(); syncPadUI(); };
+$('str-silent').onchange = e => {
+  const s = getSelStr(); if (!s) return;
+  s.silent = e.target.checked;
+  if (s.silent) s.hit = null;
+  refreshTargets(); save();
+};
+for (const [id, pf, end] of [['str-pin-a', 'pinA', 'a'], ['str-pin-b', 'pinB', 'b']]) {
+  $(id).onchange = e => {
+    const s = getSelStr(); if (!s) return;
+    const pin = valToPin(e.target.value);
+    s[pf] = pin;
+    if (isBodyPin(pin) && camera && window.__makePose && !poseTask) window.__makePose();
+    const pt = getPinPt(pin);
+    if (pt) { s[end] = { ...pt }; tuneString(s); }
+    save();
+  };
+}
+$('pad-pin').onchange = e => {
+  const p = getSelPad(); if (!p) return;
+  const pin = valToPin(e.target.value);
+  p.pin = pin;
+  if (isBodyPin(pin) && camera && window.__makePose && !poseTask) window.__makePose();
+  const pt = getPinPt(pin);
+  if (pt) { p.x = pt.x; p.y = pt.y; tunePad(p); }
+  save();
+};
+
+for (const [k, id, vid, fmt] of STR_CTRLS) {
+  const el = $(id), ve = vid ? $(vid) : null;
+  if (!el) continue;
+  el.addEventListener('input', () => {
+    const v = el.type === 'range' ? +el.value : el.value;
+    const s = getSelStr();
+    const isPitchCtrl = k === 'pitchFrom' || k === 'baseOct' || k === 'basePitch' || k === 'pitchRange';
+    if (s) {
+      s.cfg = { ...strCfg(s), [k]: v, ...(isPitchCtrl ? {} : { preset: '' }) };
+      if (isPitchCtrl || k === 'angleTone') tuneString(s);
+      save();
+    } else {
+      if (k === 'sustain') S.sustain = v;
+      else if (k === 'pitchFrom') S.pitchFrom = v;
+      else if (k === 'baseOct') { S.octave = v; $('s-octave').value = v; const vo = $('v-octave'); if (vo) vo.textContent = 'C' + v; }
+      else S.str[k] = v;
+      if (!isPitchCtrl) S.str.preset = '';
+      if (isPitchCtrl || k === 'angleTone') tuneAll();
+      saveSettings();
+    }
+    if (!isPitchCtrl) $('str-preset').value = '';
+    refreshTargets();
+  });
+}
+$('str-preset').onchange = e => {
+  const name = e.target.value, pre = STRING_PRESETS[name];
+  if (!pre) return;
+  const s = getSelStr();
+  if (s) {
+    const cur = strCfg(s);
+    s.cfg = { ...cur, ...pre, preset: name };
+    tuneString(s); save();
+  } else {
+    S.sustain = pre.sustain;
+    Object.assign(S.str, pre, { preset: name });
+    strings.forEach(tuneString); saveSettings();
+  }
+  refreshTargets();
+};
+$('str-scope-btn').onclick = () => {
+  const s = getSelStr();
+  if (s) {
+    s.cfg = null; tuneString(s); save();
+  } else {
+    strings.forEach(st => { st.cfg = null; tuneString(st); }); save();
+  }
+  refreshTargets();
+};
 $('test-string').onclick = () => {
   initAudio();
-  const target = (editMode && strings.includes(editFocus) ? editFocus : strings[0]) || { a: { x: W * 0.3, y: H * 0.5 }, b: { x: W * 0.7, y: H * 0.5 }, midi: degreeToMidi(0, S.octave), damp: 0.12, pan: 0 };
+  const target = getSelStr() || (editMode && strings.includes(editFocus) ? editFocus : strings[0]) || { a: { x: W * 0.3, y: H * 0.5 }, b: { x: W * 0.7, y: H * 0.5 }, midi: degreeToMidi(0, S.octave), damp: 0.12, pan: 0 };
   pluck(target, 0.32, 0.75, { preview: true });
 };
 $('reset-string').onclick = () => {
-  Object.assign(S.str, DEFAULT_STR); S.sustain = 3.5; S.pitchFrom = 'height';
-  syncCoreUI(); PM_BINDINGS.forEach(f => f()); tuneAll(); saveSettings();
+  const s = getSelStr();
+  if (s) { s.cfg = null; tuneString(s); save(); }
+  else { Object.assign(S.str, DEFAULT_STR, { preset: '' }); S.sustain = 3.5; S.pitchFrom = 'height'; syncCoreUI(); tuneAll(); saveSettings(); }
+  refreshTargets();
 };
 
-// Pads physical modeling controls
-bindSub('pad', 'matMode', 'pm-pad-mat', null, null, () => pads.forEach(tunePad));
-bindSub('pad', 'ring', 'pm-pad-ring', 'v-pad-ring', v => v.toFixed(2) + '×');
-bindSub('pad', 'mallet', 'pm-pad-mallet', 'v-pad-mallet', fmtPct);
-bindSub('pad', 'spread', 'pm-pad-spread', 'v-pad-spread', v => v.toFixed(2) + '×');
-bindSub('pad', 'hdamp', 'pm-pad-hdamp', 'v-pad-hdamp', v => v.toFixed(2));
-bindSub('pad', 'drop', 'pm-pad-drop', 'v-pad-drop', fmtPct);
-bindSub('pad', 'edge', 'pm-pad-edge', 'v-pad-edge', fmtPct);
-bindSub('pad', 'gain', 'pm-pad-gain', 'v-pad-gain', fmtPct);
+for (const [k, id, vid, fmt] of PAD_CTRLS) {
+  const el = $(id), ve = vid ? $(vid) : null;
+  if (!el) continue;
+  el.addEventListener('input', () => {
+    const v = el.type === 'range' ? +el.value : el.value;
+    const p = getSelPad();
+    const isPitchCtrl = k === 'pitchFrom' || k === 'baseOct' || k === 'basePitch' || k === 'pitchRange';
+    if (p) {
+      p.cfg = { ...padCfg(p), [k]: v, ...(isPitchCtrl ? {} : { preset: '' }) };
+      if (isPitchCtrl || k === 'matMode') tunePad(p);
+      save();
+    } else {
+      S.pad[k] = v;
+      if (!isPitchCtrl) S.pad.preset = '';
+      if (isPitchCtrl || k === 'matMode') pads.forEach(tunePad);
+      saveSettings();
+    }
+    if (!isPitchCtrl) $('pad-preset').value = '';
+    refreshTargets();
+  });
+}
+$('pad-preset').onchange = e => {
+  const name = e.target.value, pre = PAD_PRESETS[name];
+  if (!pre) return;
+  const p = getSelPad();
+  if (p) {
+    const cur = padCfg(p);
+    p.cfg = { ...cur, ...pre, preset: name };
+    tunePad(p); save();
+  } else {
+    Object.assign(S.pad, pre, { preset: name });
+    pads.forEach(tunePad); saveSettings();
+  }
+  refreshTargets();
+};
+$('pad-scope-btn').onclick = () => {
+  const p = getSelPad();
+  if (p) {
+    p.cfg = null; tunePad(p); save();
+  } else {
+    pads.forEach(pd => { pd.cfg = null; tunePad(pd); }); save();
+  }
+  refreshTargets();
+};
 $('test-pad').onclick = () => {
   initAudio();
-  const target = (editMode && pads.includes(editFocus) ? editFocus : pads[0]) || { x: W * 0.5, y: H * 0.75, r: 54, midi: degreeToMidi(0, S.octave - 1), mat: S.pad.matMode === 'auto' ? 'bell' : S.pad.matMode, pan: 0 };
+  const target = getSelPad() || (editMode && pads.includes(editFocus) ? editFocus : pads[0]) || { x: W * 0.5, y: H * 0.75, r: 54, midi: degreeToMidi(0, S.octave - 1), mat: S.pad.matMode === 'auto' ? 'bell' : S.pad.matMode, pan: 0 };
   strike(target, 0.35, 0.78, 0.5, { preview: true });
 };
 $('reset-pad').onclick = () => {
-  Object.assign(S.pad, DEFAULT_PAD);
-  PM_BINDINGS.forEach(f => f()); pads.forEach(tunePad); saveSettings();
+  const p = getSelPad();
+  if (p) { p.cfg = null; tunePad(p); save(); }
+  else { Object.assign(S.pad, DEFAULT_PAD, { preset: '' }); pads.forEach(tunePad); saveSettings(); }
+  refreshTargets();
 };
+
+// Blue-noise stipple controls
+bindSub('stipple', 'color', 'st-color', null, null);
+bindSub('stipple', 'size', 'st-size', 'v-st-size', v => v.toFixed(1) + 'px');
+bindSub('stipple', 'dens', 'st-dens', 'v-st-dens', v => Math.round(v) + '');
+bindSub('stipple', 'prop', 'st-prop', 'v-st-prop', fmtPct);
+bindSub('stipple', 'transparentBg', 'st-tbg', null, null);
 
 // Balls physics & clap synth controls
 bindSub('ball', 'gravity', 'pm-ball-grav', 'v-ball-grav', v => Math.round(v) + '');
@@ -1915,11 +2887,13 @@ bindSub('play', 'curlThresh', 'pl-curlthresh', 'v-pl-curlthresh', v => v <= 0.00
 bindSub('play', 'bendStrength', 'pl-bendstr', null, null);
 bindSub('play', 'curlReach', 'pl-curlreach', 'v-pl-curlreach', v => Math.round(v) + 'px');
 bindSub('play', 'pinchHold', 'pl-pinchhold', 'v-pl-pinchhold', v => v.toFixed(2) + 's');
-bindSub('play', 'clapEnabled', 'pl-clap', null, null);
+bindSub('play', 'tunePreview', 'pl-tuneprev', null, null);
+bindSub('play', 'hushFade', 'pl-hushfade', 'v-pl-hushfade', fmtSec);
 syncPlayVisibility();
 const applyFeel = patch => { Object.assign(S.play, patch); PM_BINDINGS.forEach(f => f()); syncPlayVisibility(); saveSettings(); };
 $('feel-open').onclick = () => applyFeel({ pluckMode: 'cross', curlThresh: 0, minSpeed: 1.8, bendStrength: false });
 $('feel-light').onclick = () => applyFeel({ pluckMode: 'state', curlThresh: 0.12, minSpeed: 0.6, bendStrength: true });
+$('feel-arch').onclick = () => applyFeel({ pluckMode: 'arch', curlThresh: 0.25, minSpeed: 0.8, bendStrength: true });
 $('feel-ctrl').onclick = () => applyFeel({ pluckMode: 'cross', curlThresh: 0.35, minSpeed: 1.0, bendStrength: true });
 $('reset-play').onclick = () => applyFeel(DEFAULT_PLAY);
 
@@ -1974,6 +2948,7 @@ syncCoreUI();
 renderModMaps();
 
 $('mode-btn').onclick = () => setEditMode(!editMode);
+$('freeze-btn').onclick = () => setFrozen(!frozen);
 $('b-edit').onclick = () => setEditMode(!editMode);
 $('b-undo').onclick = () => { const o = history.at(-1); if (o) remove(o); };
 $('b-clear').onclick = () => { strings.length = pads.length = history.length = 0; save(); };
@@ -2012,8 +2987,22 @@ function captureConfig(name) {
     name: name || 'Untitled Instrument',
     savedAt: new Date().toISOString(),
     W, H,
-    strings: strings.map(s => ({ a: { x: Math.round(s.a.x), y: Math.round(s.a.y) }, b: { x: Math.round(s.b.x), y: Math.round(s.b.y) } })),
-    pads: pads.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), r: Math.round(p.r) })),
+    strings: strings.map(s => {
+      const out = { a: { x: Math.round(s.a.x), y: Math.round(s.a.y) }, b: { x: Math.round(s.b.x), y: Math.round(s.b.y) } };
+      if (s.silent) out.silent = true;
+      if (s.cfg) out.cfg = { ...s.cfg };
+      const pa = serializePin(s.pinA), pb = serializePin(s.pinB);
+      if (pa) out.pinA = pa;
+      if (pb) out.pinB = pb;
+      return out;
+    }),
+    pads: pads.map(p => {
+      const out = { x: Math.round(p.x), y: Math.round(p.y), r: Math.round(p.r) };
+      if (p.cfg) out.cfg = { ...p.cfg };
+      const pp = serializePin(p.pin);
+      if (pp) out.pin = pp;
+      return out;
+    }),
     settings: {
       root: S.root, scale: S.scale, octave: S.octave, pitchFrom: S.pitchFrom, sustain: S.sustain, reverb: S.reverb, fingers: S.fingers,
       str: { ...S.str }, pad: { ...S.pad }, ball: { ...S.ball }, play: { ...S.play }, voc: { ...S.voc }, maps: S.maps.map(m => ({ ...m })),
@@ -2043,12 +3032,14 @@ function applyConfig(cfg) {
   const srcW = cfg.W > 0 ? cfg.W : W, srcH = cfg.H > 0 ? cfg.H : H;
   const kx = W / srcW, ky = H / srcH, km = Math.min(W, H) / Math.min(srcW, srcH);
   strings.length = pads.length = history.length = 0;
+  selStrId = selPadId = null;
   (cfg.strings || []).forEach(s => {
-    if (s?.a && s?.b) addString({ x: s.a.x * kx, y: s.a.y * ky }, { x: s.b.x * kx, y: s.b.y * ky }, true);
+    if (s?.a && s?.b) addString({ x: s.a.x * kx, y: s.a.y * ky }, { x: s.b.x * kx, y: s.b.y * ky }, true, s.cfg, !!s.silent);
   });
   (cfg.pads || []).forEach(p => {
-    if (p && p.r > 0) addPad(p.x * kx, p.y * ky, p.r * km, true);
+    if (p && p.r > 0) addPad(p.x * kx, p.y * ky, p.r * km, true, p.cfg);
   });
+  restorePins(cfg.strings || [], cfg.pads || []);
   tuneAll(); save();
   return true;
 }
@@ -2169,6 +3160,28 @@ function label(text, x, y, color) {
 }
 function drawString(s, now, held) {
   const L = dist(s.a, s.b), nx = -(s.b.y - s.a.y) / (L || 1), ny = (s.b.x - s.a.x) / (L || 1);
+  if (s.silent) {                                   // muted / helper guide line
+    g.save();
+    g.strokeStyle = held || (activeTab === 'strings' && s.id === selStrId) ? 'rgba(109,211,179,0.75)' : 'rgba(170,185,200,0.42)';
+    g.lineWidth = 1.6; g.setLineDash([5, 5]);
+    g.beginPath(); g.moveTo(s.a.x, s.a.y); g.lineTo(s.b.x, s.b.y); g.stroke();
+    g.setLineDash([]);
+    for (const [, e, pin] of [['a', s.a, s.pinA], ['b', s.b, s.pinB]]) {
+      if (pin) {
+        g.fillStyle = '#0f1c18'; g.strokeStyle = '#6dd3b3'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(e.x, e.y - 6.5); g.lineTo(e.x + 6.5, e.y); g.lineTo(e.x, e.y + 6.5); g.lineTo(e.x - 6.5, e.y); g.closePath();
+        g.fill(); g.stroke();
+      } else {
+        g.fillStyle = '#14161c'; g.strokeStyle = 'rgba(170,185,200,0.65)'; g.lineWidth = 1.6;
+        g.beginPath(); g.arc(e.x, e.y, 4.5, 0, 7); g.fill(); g.stroke();
+      }
+      if (activeTab === 'strings' && s.id === selStrId) {
+        g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(e.x, e.y, 9.5, 0, 7); g.stroke();
+      }
+    }
+    g.restore();
+    return;
+  }
   const col = `hsl(${hue(s.midi)} 85% 68%)`;
   let A = 0, age = 0;
   if (s.hit) { age = (now - s.hit.t) / 1000; A = s.hit.vel * Math.min(46, L * 0.14) * Math.exp(-age * Math.max(1.6, 6.9 / s.hit.T60)); if (A < 0.2) A = 0; }   // exaggerated, so you can see it
@@ -2188,9 +3201,20 @@ function drawString(s, now, held) {
     i ? g.lineTo(x, y) : g.moveTo(x, y);
   }
   g.stroke(); g.shadowBlur = 0;
-  for (const e of [s.a, s.b]) { g.fillStyle = '#111'; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(e.x, e.y, 6, 0, 7); g.fill(); g.stroke(); }
+  for (const [end, e, pin] of [['a', s.a, s.pinA], ['b', s.b, s.pinB]]) {
+    if (pin) {
+      g.fillStyle = '#0f1c18'; g.strokeStyle = '#6dd3b3'; g.lineWidth = 2.2;
+      g.beginPath(); g.moveTo(e.x, e.y - 7.5); g.lineTo(e.x + 7.5, e.y); g.lineTo(e.x, e.y + 7.5); g.lineTo(e.x - 7.5, e.y); g.closePath();
+      g.fill(); g.stroke();
+    } else {
+      g.fillStyle = '#111'; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(e.x, e.y, 6, 0, 7); g.fill(); g.stroke();
+    }
+    if (activeTab === 'strings' && s.id === selStrId) {
+      g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(e.x, e.y, 10.5, 0, 7); g.stroke();
+    }
+  }
   const m = mid(s.a, s.b), side = ny > 0 ? -1 : 1;
-  label(noteName(s.midi), m.x + nx * 18 * side, m.y + ny * 18 * side, col);
+  if (S.labels) label(noteName(s.midi), m.x + nx * 18 * side, m.y + ny * 18 * side, col);
 }
 const RING = [0, 1, 2, 0, 3, 1, 4, 2];               // the drum head's modes, by how many times they wave around the rim (0: the whole head breathes)
 function drawPad(p, now, held) {
@@ -2217,7 +3241,17 @@ function drawPad(p, now, held) {
   if (p.mat === 'glass' || p.mat === 'bell') { g.lineWidth = 1; outline(0.82); g.stroke(); }
   if (p.mat === 'drum') { g.lineWidth = 1; g.setLineDash([3, 5]); outline(0.9); g.stroke(); g.setLineDash([]); }
   if (age < 0.6) { g.strokeStyle = `hsl(${hue(p.midi)} 90% 75% / ${1 - age / 0.6})`; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + age * 1.2), 0, 7); g.stroke(); }
-  label(noteName(p.midi) + ' · ' + p.mat, p.x, p.y, col);
+  if (activeTab === 'pads' && p.id === selPadId) {
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
+    g.beginPath(); g.arc(p.x, p.y, p.r + 7, 0, 7); g.stroke(); g.setLineDash([]);
+  }
+  if (p.pin) {                                      // mint diamond anchor indicator at pad rim top
+    const ax = p.x, ay = p.y - p.r;
+    g.fillStyle = '#0f1c18'; g.strokeStyle = '#6dd3b3'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(ax, ay - 6); g.lineTo(ax + 6, ay); g.lineTo(ax, ay + 6); g.lineTo(ax - 6, ay); g.closePath();
+    g.fill(); g.stroke();
+  }
+  if (S.labels) label(noteName(p.midi), p.x, p.y, col);
 }
 function drawLines(pts, conns, color, width) {
   if (!pts || !conns) return;
@@ -2225,30 +3259,156 @@ function drawLines(pts, conns, color, width) {
   for (const c of conns) { const a = pts[c.start], b = pts[c.end]; if (a && b) { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); } }
   g.stroke();
 }
+const fxCv = document.createElement('canvas'), fxG = fxCv.getContext('2d', { willReadFrequently: true });
+function drawVideoFeed(bgSrc) {
+  const style = S.videoStyle || 'normal';
+  if (!bgSrc || style === 'off' || S.mirror <= 0.005) return;
+  if (style === 'normal') {
+    g.save(); g.globalAlpha = S.mirror;
+    if (film) g.drawImage(bgSrc, fit.ox, fit.oy, fit.dw, fit.dh);
+    else { g.translate(fit.ox + fit.dw, fit.oy); g.scale(-1, 1); g.drawImage(bgSrc, 0, 0, fit.dw, fit.dh); }
+    g.restore();
+    g.fillStyle = 'rgba(8,8,12,0.38)'; g.fillRect(0, 0, W, H);
+    return;
+  }
+  const fw = style === 'stipple' ? clamp(Math.round(S.stipple.dens || 148), 60, 220) : 220;
+  const fh = Math.max(48, Math.round(fw * (H / (W || 1))));
+  if (fxCv.width !== fw || fxCv.height !== fh) { fxCv.width = fw; fxCv.height = fh; }
+  const sx = fw / W, sy = fh / H;
+  fxG.save();
+  fxG.fillStyle = '#000'; fxG.fillRect(0, 0, fw, fh);
+  if (film) fxG.drawImage(bgSrc, fit.ox * sx, fit.oy * sy, fit.dw * sx, fit.dh * sy);
+  else { fxG.translate((fit.ox + fit.dw) * sx, fit.oy * sy); fxG.scale(-1, 1); fxG.drawImage(bgSrc, 0, 0, fit.dw * sx, fit.dh * sy); }
+  fxG.restore();
+  const img = fxG.getImageData(0, 0, fw, fh), d = img.data;
+  const lum = new Uint8Array(fw * fh);
+  for (let i = 0, p = 0; i < lum.length; i++, p += 4) lum[i] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8;
+
+  if (style === 'stipple') {
+    const st = S.stipple;
+    if (!st.transparentBg) {
+      g.save(); g.globalAlpha = S.mirror * 0.25;
+      if (film) g.drawImage(bgSrc, fit.ox, fit.oy, fit.dw, fit.dh);
+      else { g.translate(fit.ox + fit.dw, fit.oy); g.scale(-1, 1); g.drawImage(bgSrc, 0, 0, fit.dw, fit.dh); }
+      g.restore();
+    }
+    // Interleaved Gradient Noise (fast spatial blue-noise dithering) -> tactile stippled dots
+    const cw = W / fw, ch = H / fh;
+    const baseR = st.size || 1.6, prop = st.prop ?? 0.65;
+    g.save();
+    g.globalAlpha = clamp(S.mirror * 0.9, 0.08, 1);
+    g.fillStyle = st.color || '#dedad0';
+    g.beginPath();
+    for (let y = 0; y < fh; y++) {
+      const cy = (y + 0.5) * ch;
+      for (let x = 0; x < fw; x++) {
+        const l = lum[y * fw + x] / 255;
+        if (l < 0.07) continue;
+        const h1 = (0.06711056 * x + 0.00583715 * y) % 1;
+        const bn = (52.9829189 * h1) % 1;
+        if (l > bn * 0.92 + 0.05) {
+          const r = Math.max(0.35, baseR * (1 - prop * 0.45 + prop * l));
+          const cx = (x + 0.5) * cw;
+          g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, 6.283);
+        }
+      }
+    }
+    g.fill();
+    g.restore();
+    return;
+  }
+
+  if (style === 'threshold') {
+    for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
+      const v = lum[i] > 108 ? 190 : lum[i] > 64 ? 68 : 14;
+      d[p] = v; d[p + 1] = Math.round(v * 0.97); d[p + 2] = Math.round(v * 1.05); d[p + 3] = 255;
+    }
+  } else { // 'edges' — Sobel outline detection
+    for (let y = 0; y < fh; y++) {
+      for (let x = 0; x < fw; x++) {
+        const idx = y * fw + x, p = idx * 4;
+        if (x === 0 || y === 0 || x === fw - 1 || y === fh - 1) { d[p] = d[p + 1] = d[p + 2] = 0; d[p + 3] = 0; continue; }
+        const tl = lum[idx - fw - 1], tc = lum[idx - fw], tr = lum[idx - fw + 1];
+        const ml = lum[idx - 1],                          mr = lum[idx + 1];
+        const bl = lum[idx + fw - 1], bc = lum[idx + fw], br = lum[idx + fw + 1];
+        const gx = -tl - 2 * ml - bl + tr + 2 * mr + br;
+        const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
+        const mag = Math.min(255, Math.abs(gx) + Math.abs(gy));
+        const a = mag > 42 ? Math.min(255, (mag - 36) * 2) : 0;
+        d[p] = 228; d[p + 1] = 222; d[p + 2] = 210; d[p + 3] = a;
+      }
+    }
+  }
+  fxG.putImageData(img, 0, 0);
+  g.save();
+  g.globalAlpha = style === 'threshold' ? S.mirror * 0.48 : S.mirror * 0.85;
+  g.drawImage(fxCv, 0, 0, W, H);
+  g.restore();
+}
+
+const silCv = document.createElement('canvas'), silG = silCv.getContext('2d');
+let hasSilFrame = false;
+function updateSilhouetteMask(mask) {
+  if (!mask) { hasSilFrame = false; return; }
+  const mw = mask.width, mh = mask.height;
+  if (!mw || !mh) return;
+  if (silCv.width !== mw || silCv.height !== mh) { silCv.width = mw; silCv.height = mh; }
+  const data = mask.getAsFloat32Array();
+  const img = silG.createImageData(mw, mh), d = img.data;
+  for (let i = 0, p = 0; i < data.length; i++, p += 4) {
+    const m = data[i];
+    if (m > 0.35) {
+      const a = Math.min(255, Math.round(((m - 0.35) / 0.65) * 215));
+      d[p] = 198; d[p + 1] = 204; d[p + 2] = 216; d[p + 3] = a;
+    }
+  }
+  silG.putImageData(img, 0, 0);
+  hasSilFrame = true;
+}
+function drawSilhouette() {
+  if (!hasSilFrame || S.mirror <= 0.005) return;
+  g.save();
+  g.globalAlpha = clamp(S.mirror * 0.72, 0.1, 0.85);
+  if (film) g.drawImage(silCv, fit.ox, fit.oy, fit.dw, fit.dh);
+  else { g.translate(fit.ox + fit.dw, fit.oy); g.scale(-1, 1); g.drawImage(silCv, 0, 0, fit.dw, fit.dh); }
+  g.restore();
+}
+const perf = { frames: 0, lastSec: performance.now(), fps: 0, frameMs: 16.7, detMs: 0 };
+
 function frame(now) {
   requestAnimationFrame(frame);
+  const fStart = performance.now();
+  let detMs = 0;
   if (camera && video.videoWidth) {
     const s = Math.max(W / video.videoWidth, H / video.videoHeight);
     fit = { dw: video.videoWidth * s, dh: video.videoHeight * s }; fit.ox = (W - fit.dw) / 2; fit.oy = (H - fit.dh) / 2;
-    if (handsTask && video.currentTime !== frame.vt) {
+    if (!frozen && video.currentTime !== frame.vt) {
       frame.vt = video.currentTime;
+      const d0 = performance.now();
       try {
-        updateHands(handsTask.detectForVideo(video, now), now);
-        if (faceTask && S.face && (frame.n = (frame.n || 0) + 1) % 2 === 0) updateFace(faceTask.detectForVideo(video, now), now);
-        if (poseTask && S.skeleton === 'full') posePts = poseTask.detectForVideo(video, now).landmarks?.[0]?.map(toScreen) || null;
+        if (handsTask && S.showHands) updateHands(handsTask.detectForVideo(video, now), now);
+        if (faceTask && (S.face || S.showFace) && (frame.n = (frame.n || 0) + 1) % 2 === 0) updateFace(faceTask.detectForVideo(video, now), now);
+        const runPose = poseTask && (S.showBody || S.silhouette || hasBodyPins() || activeEndGrab());
+        if (runPose) {
+          const pRes = poseTask.detectForVideo(video, now);
+          posePts = pRes.landmarks?.[0]?.map(toScreen) || null;
+          if (S.silhouette) updateSilhouetteMask(pRes.segmentationMasks?.[0]);
+        }
         if (statusText === 'show both hands' && hands[0].present && hands[1].present) status('pinch with both hands and pull apart');
       } catch (e) { console.warn(e); }
+      detMs = performance.now() - d0;
     }
   }
+  stepSnapHold(now);
+  updateAttachments();
   applyModulation(now);
   stepBalls(now, Math.min(0.033, (now - (frame.last || now)) / 1000)); frame.last = now;
   g.fillStyle = '#0c0c0f'; g.fillRect(0, 0, W, H);
-  if (camera && video.videoWidth && S.mirror > 0) {   // the mirror
-    g.save(); g.globalAlpha = S.mirror;
-    if (film) g.drawImage(video, fit.ox, fit.oy, fit.dw, fit.dh);
-    else { g.translate(fit.ox + fit.dw, fit.oy); g.scale(-1, 1); g.drawImage(video, 0, 0, fit.dw, fit.dh); }
-    g.restore();
-    g.fillStyle = 'rgba(8,8,12,0.38)'; g.fillRect(0, 0, W, H);
+  if (S.silhouette) {
+    drawSilhouette();
+  } else {
+    const bgSrc = frozen && freezeCanvas ? freezeCanvas : (camera && video.videoWidth ? video : null);
+    drawVideoFeed(bgSrc);
   }
   const held = new Set([...hands.map(h => h.grab?.obj), mouse.grab?.obj].filter(Boolean));
   const grabbing = hands.some(h => h.grab) || (mouse.grab && mouse.moved);
@@ -2288,21 +3448,23 @@ function frame(now) {
     g.strokeStyle = 'rgba(242,193,78,0.9)'; g.lineWidth = 4;
     g.beginPath(); g.arc(heart.c.x, heart.c.y, Math.max(24, heart.r), -Math.PI / 2, -Math.PI / 2 + heart.progress * 2 * Math.PI); g.stroke();
   }
-  if (S.skeleton === 'full') {
+  if (S.showBody) {
     drawLines(posePts, M?.PoseLandmarker?.POSE_CONNECTIONS, 'rgba(255,255,255,0.35)', 2);
-    if (face.present && M) for (const k of ['FACE_LANDMARKS_FACE_OVAL', 'FACE_LANDMARKS_LIPS', 'FACE_LANDMARKS_LEFT_EYE', 'FACE_LANDMARKS_RIGHT_EYE', 'FACE_LANDMARKS_LEFT_EYEBROW', 'FACE_LANDMARKS_RIGHT_EYEBROW'])
+  }
+  if (S.showFace && face.present && M) {
+    for (const k of ['FACE_LANDMARKS_FACE_OVAL', 'FACE_LANDMARKS_LIPS', 'FACE_LANDMARKS_LEFT_EYE', 'FACE_LANDMARKS_RIGHT_EYE', 'FACE_LANDMARKS_LEFT_EYEBROW', 'FACE_LANDMARKS_RIGHT_EYEBROW'])
       drawLines(face.pts, M.FaceLandmarker[k], 'rgba(242,193,78,0.5)', 1.2);
   }
   hands.forEach(h => {
     if (!h.present) return;
-    if (S.skeleton !== 'off') drawLines(h.pts, M?.HandLandmarker?.HAND_CONNECTIONS, 'rgba(255,255,255,0.45)', 2);
+    if (S.showHands) drawLines(h.pts, M?.HandLandmarker?.HAND_CONNECTIONS, 'rgba(255,255,255,0.45)', 2);
     const showCurl = !editMode && (S.play.curlThresh > 0.005 || S.play.pluckMode !== 'cross');
     for (const tip of TIP_SETS[S.fingers]) {
       const pt = h.pts[tip];
       g.fillStyle = editMode ? '#f2c14e' : '#fff'; g.beginPath(); g.arc(pt.x, pt.y, 4, 0, 7); g.fill();
       if (showCurl) {
-        const c = h.curl[tip] || 0, armed = h.armedCurl[tip];
-        g.strokeStyle = c >= S.play.curlThresh ? '#6dd3b3' : armed ? 'rgba(242,193,78,0.85)' : 'rgba(255,255,255,0.28)';
+        const c = fingerLevel(h, tip), armed = S.play.pluckMode === 'arch' ? c >= Math.max(0.02, S.play.curlThresh) : h.armedCurl[tip];
+        g.strokeStyle = c >= Math.max(0.02, S.play.curlThresh) ? '#6dd3b3' : armed ? 'rgba(242,193,78,0.85)' : 'rgba(255,255,255,0.28)';
         g.lineWidth = 2;
         g.beginPath(); g.arc(pt.x, pt.y, 9, -Math.PI / 2, -Math.PI / 2 + c * Math.PI * 2); g.stroke();
       }
@@ -2329,6 +3491,13 @@ function frame(now) {
       g.fillStyle = 'rgba(242,193,78,0.55)'; g.strokeStyle = '#f2c14e'; g.lineWidth = 2;
       g.beginPath(); g.arc(h.pinchPt.x, h.pinchPt.y, 10, 0, Math.PI * 2); g.fill(); g.stroke();
     }
+    if (h.pinch && h.pinchPt) {                     // 3 tiny dots showing middle/ring/pinky closed count (0..3) during a pinch
+      for (let k = 0; k < 3; k++) {
+        const dx = (k - 1) * 7, dy = 18;
+        g.fillStyle = h.otherClosed[k] ? '#6dd3b3' : 'rgba(255,255,255,0.22)';
+        g.beginPath(); g.arc(h.pinchPt.x + dx, h.pinchPt.y + dy, 2.3, 0, 7); g.fill();
+      }
+    }
   });
   if (twoPinch.progress > 0.04 && hands[0].pinchPt && hands[1].pinchPt) {  // 2s two-hand pinch rings (no labels)
     for (const p of [hands[0].pinchPt, hands[1].pinchPt]) {
@@ -2338,6 +3507,61 @@ function frame(now) {
       g.beginPath(); g.arc(p.x, p.y, 22, -Math.PI / 2, -Math.PI / 2 + twoPinch.progress * Math.PI * 2); g.stroke();
     }
   }
+  if (hush.progress > 0.04 && hush.c) {
+    g.strokeStyle = 'rgba(109,211,179,0.9)'; g.lineWidth = 3.5;
+    g.beginPath(); g.arc(hush.c.x, hush.c.y, 24, -Math.PI / 2, -Math.PI / 2 + hush.progress * Math.PI * 2); g.stroke();
+  }
+  if (hush.flash) {
+    const a = (now - hush.flash.t) / 450;
+    if (a < 1) {
+      g.strokeStyle = `rgba(109,211,179,${1 - a})`; g.lineWidth = 3;
+      g.beginPath(); g.arc(hush.flash.x, hush.flash.y, 24 + 110 * a, 0, 7); g.stroke();
+    }
+  }
+  if (delHold.progress > 0.04 && delHold.p1 && delHold.p2) {
+    for (const q of [delHold.p1, delHold.p2]) {
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(q.x, q.y, 20, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#c8664f'; g.lineWidth = 4;
+      g.beginPath(); g.arc(q.x, q.y, 20, -Math.PI / 2, -Math.PI / 2 + delHold.progress * Math.PI * 2); g.stroke();
+    }
+    const midDel = mid(delHold.p1, delHold.p2);
+    label('✕ delete', midDel.x, midDel.y - 26, '#c8664f');
+  }
+  // Anchor snap guides (body landmarks + skeleton bones) & timed snap ring while dragging an endpoint or pad
+  const egDraw = activeEndGrab();
+  if (egDraw) {
+    if (posePts) {
+      g.save();
+      for (const b of BODY_BONES) {
+        const pa = posePts[b.a], pb = posePts[b.b];
+        if (!pa || !pb) continue;
+        const isCur = snapHold.key === 'bone:' + b.key;
+        g.strokeStyle = isCur ? 'rgba(109,211,179,0.85)' : 'rgba(255,255,255,0.22)';
+        g.lineWidth = isCur ? 3 : 1.5; g.setLineDash([4, 4]);
+        g.beginPath(); g.moveTo(pa.x, pa.y); g.lineTo(pb.x, pb.y); g.stroke();
+      }
+      g.setLineDash([]);
+      g.restore();
+    }
+    for (const a of BODY_ANCHORS) {
+      const q = getBodyAnchorPt(a.key); if (!q) continue;
+      const isCur = snapHold.key === 'body:' + a.key;
+      g.fillStyle = isCur ? 'rgba(109,211,179,0.35)' : 'rgba(255,255,255,0.12)';
+      g.strokeStyle = isCur ? '#6dd3b3' : 'rgba(255,255,255,0.45)'; g.lineWidth = 1.6;
+      g.beginPath(); g.arc(q.x, q.y, 8, 0, 7); g.fill(); g.stroke();
+      g.font = '500 10.5px system-ui, sans-serif'; g.fillStyle = 'rgba(238,232,220,0.75)'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.fillText(a.label, q.x, q.y - 11);
+    }
+    if (snapHold.progress > 0.03 && snapHold.pt) {
+      const { x, y } = snapHold.pt, r = 20;
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = snapHold.armed ? '#6dd3b3' : '#f2c14e'; g.lineWidth = 3.5;
+      g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + snapHold.progress * Math.PI * 2); g.stroke();
+      label((snapHold.armed ? 'Snap: ' : '') + snapHold.label, x, y - 30, snapHold.armed ? '#6dd3b3' : '#f2c14e');
+    }
+  }
   // Live meters in Maps tab and Play tab
   const liveAny = (S.face && face.present) || hands[0].present || hands[1].present;
   const badge = $('maps-live-badge');
@@ -2345,19 +3569,45 @@ function frame(now) {
   for (const { m, fill } of modMeterEls) {
     fill.style.width = (m.on ? clamp(signals[m.src] || 0) * 100 : 0) + '%';
   }
-  const c0 = hands[0].present ? clamp(hands[0].curl[8] || 0) : 0;
-  const c1 = hands[1].present ? clamp(hands[1].curl[8] || 0) : 0;
+  const c0 = hands[0].present ? clamp(fingerLevel(hands[0], 8)) : 0;
+  const c1 = hands[1].present ? clamp(fingerLevel(hands[1], 8)) : 0;
   const cm0 = $('curl-meter-0'), cm1 = $('curl-meter-1'), cTxt = $('curl-val-txt'), cLbl = $('curl-lbl-txt'), cBadge = $('curl-live-badge');
   if (cm0) cm0.style.width = (c0 * 100) + '%';
   if (cm1) cm1.style.width = (c1 * 100) + '%';
   const s0 = hands[0].present ? (hands[0].side || 'H1') : 'H1';
   const s1 = hands[1].present ? (hands[1].side || 'H2') : 'H2';
-  if (cLbl) cLbl.innerHTML = `<b>Live bend</b> (${s0} / ${s1})`;
+  const mTitle = S.play.pluckMode === 'arch' ? 'Live 90° arch' : 'Live bend';
+  if (cLbl) cLbl.innerHTML = `<b>${mTitle}</b> (${s0} / ${s1})`;
   if (cTxt) cTxt.textContent = Math.round(c0 * 100) + '% / ' + Math.round(c1 * 100) + '%';
   if (cBadge) {
     const hLive = hands[0].present || hands[1].present;
     cBadge.textContent = hLive ? 'live' : 'idle';
     cBadge.classList.toggle('live', hLive);
+  }
+  // Performance & FPS monitor
+  perf.frames++;
+  perf.frameMs += 0.15 * ((performance.now() - fStart) - perf.frameMs);
+  if (detMs > 0) perf.detMs += 0.25 * (detMs - perf.detMs);
+  else if (!camera || frozen) perf.detMs *= 0.85;
+  if (now - perf.lastSec >= 500) {
+    perf.fps = Math.round(perf.frames * 1000 / (now - perf.lastSec));
+    perf.frames = 0; perf.lastSec = now;
+    const hf = $('hdr-fps'), pf = $('perf-fps'), pm = $('perf-ms'), pd = $('perf-det'), pv = $('perf-voices'), pt = $('perf-trackers');
+    if (hf) hf.textContent = perf.fps + ' fps';
+    if (pf) pf.textContent = String(perf.fps);
+    if (pm) pm.textContent = perf.frameMs.toFixed(1);
+    if (pd) pd.textContent = camera && !frozen ? perf.detMs.toFixed(1) : '0.0';
+    if (pv) pv.textContent = `Voices: ${activeVoices.size + (vocGate || S.voc.on ? 1 : 0)} · Strings: ${strings.length} · Pads: ${pads.length}`;
+    if (pt) {
+      const tr = [];
+      if (camera && !frozen) {
+        if (S.showHands) tr.push('Hands');
+        if (S.face || S.showFace) tr.push('Face');
+        if (S.showBody) tr.push('Body');
+        if (S.silhouette) tr.push('Silhouette');
+      }
+      pt.textContent = frozen ? 'frozen' : tr.length ? tr.join(' · ') : 'idle';
+    }
   }
 }
 

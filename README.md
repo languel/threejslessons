@@ -53,7 +53,20 @@ Webcam, public-domain films from the [Mediathèque](https://languel.github.io/me
 
 ## Strings in the Air (and Magenta 3 RT)
 
-`airstrings.html` is a standalone Web Audio + MediaPipe hand-tracked instrument (camera, mouse, or silent films) with zero backend dependencies.
+`airstrings.html` is a standalone Web Audio + MediaPipe physical-modeling instrument (camera, mouse, or silent films) with zero backend dependencies.
+
+Key features in the right-hand **Studio** panel:
+- **Physical modeling tabs**: separate tabs for **Strings** (Karplus–Strong waveguide with per-string presets, damping, comb, body resonance, and **Muted / helper lines**), **Pads** (modal synthesis with per-pad presets and materials), **Balls** (kinetic bouncing exciters & clap synth), and **Vocal** (glottal + 4-formant vocal tract synth with a 2D vowel pad and presets).
+- **Per-element pitch & presets**: click any string or pad (or pick it in **Editing**) to set its own preset, **Pitch from** (`height`, `length`, `size`, or `constant`), **Base octave** (`-2`–`8`, standard MIDI `C-2`–`G8`), **Base pitch** (`0`–`11`), and **Pitch range** (centered at `1/3` screen length for string length, screen center for height, normal radius for pad size).
+- **Body, skeleton & string attachments**: drag & hold (~`0.65s`) any string endpoint or pad near body landmarks (**Heart / chest**, **Nose**, **Left/Right ear**, **Left/Right shoulder**, **Left/Right wrist**), anywhere along skeleton lines (**Clavicles**, **Biceps**, **Forearms**, **Torso sides**, **Hips**), or onto another string / muted helper line to snap and follow your body live. Multiple strings can share the same anchor.
+- **Plucking & interaction (`Play` tab)**: choose **Cross string (bend = depth)**, **90° Arch (open & fist silent)**, **Cross + state change**, **Finger curl in place**, or **Cross + curl**, with quick-feel presets (`Open`, `Light`, `90° Arch`, `Strict`), Left/Right **Active hands**, optional **Bend → strength**, **Tune preview** (`Edit mode only` / `Always` / `Off`), and adjustable **Hush fade**.
+- **Two-hand gestures & editing**:
+  - **Thumbs touching opposite pinky tips**: smoothly damps all active voices over **Hush fade** while letting reverb tails ring out naturally.
+  - **Pinch + fist** (opposite ends of a string, or both over a pad): timed delete.
+  - **FREEZE (`F`)**: freezes the camera frame and tracked landmarks so you can strike a pose and build/snap strings around it with the mouse.
+  - **Right-click** canvas for context menu (select, mute/helper, detach, delete, add, flush), **`Delete`/`Backspace`** to remove the selected item, **`Ctrl + double-click`** to delete.
+- **Dynamic Maps (`Maps` tab)**: route live face and hand signals (mouth, brows, smile, eyes closed, head tilt, hand spread/height/speed, pinch closed fingers, clap) to filter, reverb, vibrato, sustain, string/pad/ball/vocal parameters, or **Throw ball**.
+- **View, tracking & performance (`Setup` tab)**: independent **Hands**, **Face**, **Body**, and **Silhouette** toggles (plus 1-click **Silhouette only**), **Video style** (`Live mirror`, `Off`, `Threshold / dim`, `Outline / edges`, and customizable **Stippled blue-noise** with color, size, density, size ∝ density, and transparent bg), **Show note labels** toggle, and a live **FPS / frame / tracking ms** monitor.
 
 `airstrings-mrt3.html` adds a live **Magenta 3 RT** accompaniment panel. To enable the AI bandmate locally (requires Apple Silicon + a `magenta-realtime` Python environment):
 

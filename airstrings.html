@@ -74,10 +74,38 @@
   .perf-stat { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 5px 7px; text-align: center; }
   .perf-stat b { display: block; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
   .perf-stat span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
+  .note-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 7px; }
+  .swatch {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 3px 2px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); cursor: pointer;
+  }
+  .swatch span { font-size: 10px; font-weight: 650; color: var(--dim); line-height: 1; }
+  .swatch input[type=color] { width: 100%; height: 16px; border: none; padding: 0; background: none; cursor: pointer; border-radius: 4px; }
   .tabs {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 6px;
+    display: flex; flex-direction: column; gap: 3px; padding: 6px;
     background: rgba(0, 0, 0, 0.24); border-bottom: 1px solid var(--border);
   }
+  .tab-row { display: grid; gap: 3px; }
+  .tab-row.r5 { grid-template-columns: repeat(5, 1fr); }
+  .tab-row.r4 { grid-template-columns: repeat(4, 1fr); }
+  .mix-strip {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 9px; margin-bottom: 6px;
+  }
+  .mix-top { display: flex; align-items: center; gap: 6px; }
+  .mix-name { flex: 1; font-size: 12px; font-weight: 600; color: var(--ink); }
+  .mix-btn {
+    width: 22px; height: 20px; padding: 0; font-size: 10.5px; font-weight: 700;
+    border-radius: 5px; background: #202028; border: 1px solid #3a3a46; color: var(--dim);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .mix-btn.m-on { background: rgba(200,102,79,0.28); border-color: var(--warm); color: #ff8c74; }
+  .mix-btn.s-on { background: rgba(242,193,78,0.25); border-color: var(--accent); color: var(--accent); }
+  .mix-bot { display: flex; align-items: center; gap: 7px; margin-top: 5px; }
+  .mix-bot input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); margin: 0; }
+  .mix-bot .val { width: 38px; text-align: right; font-size: 11px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .mix-meter { height: 4px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; margin-top: 5px; }
+  .mix-meter i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #6dd3b3, #f2c14e 75%, #e85d4a); border-radius: 99px; }
   .tab-btn {
     background: transparent; border: 1px solid transparent; border-radius: 7px;
     padding: 5px 4px; font-size: 11.5px; font-weight: 550; color: var(--dim);
@@ -239,14 +267,20 @@
     <button class="ghost" id="panel-toggle" title="Collapse or expand panel">Hide</button>
   </div>
   <div class="tabs" role="tablist">
-    <button class="tab-btn active" data-tab="setup" role="tab" aria-selected="true">Setup</button>
-    <button class="tab-btn" data-tab="play" role="tab" aria-selected="false">Play</button>
-    <button class="tab-btn" data-tab="maps" role="tab" aria-selected="false">Maps</button>
-    <button class="tab-btn" data-tab="midi" role="tab" aria-selected="false">MIDI</button>
-    <button class="tab-btn inst" data-tab="strings" role="tab" aria-selected="false">Strings</button>
-    <button class="tab-btn inst" data-tab="pads" role="tab" aria-selected="false">Pads</button>
-    <button class="tab-btn inst" data-tab="balls" role="tab" aria-selected="false">Balls</button>
-    <button class="tab-btn inst" data-tab="vocal" role="tab" aria-selected="false">Vocal</button>
+    <div class="tab-row r5">
+      <button class="tab-btn active" data-tab="setup" role="tab" aria-selected="true">Setup</button>
+      <button class="tab-btn" data-tab="style" role="tab" aria-selected="false">Style</button>
+      <button class="tab-btn" data-tab="play" role="tab" aria-selected="false">Play</button>
+      <button class="tab-btn" data-tab="maps" role="tab" aria-selected="false">Maps</button>
+      <button class="tab-btn" data-tab="midi" role="tab" aria-selected="false">MIDI</button>
+    </div>
+    <div class="tab-row r5">
+      <button class="tab-btn inst" data-tab="strings" role="tab" aria-selected="false">Strings</button>
+      <button class="tab-btn inst" data-tab="pads" role="tab" aria-selected="false">Pads</button>
+      <button class="tab-btn inst" data-tab="balls" role="tab" aria-selected="false">Balls</button>
+      <button class="tab-btn inst" data-tab="vocal" role="tab" aria-selected="false">Vocal</button>
+      <button class="tab-btn inst" data-tab="mixer" role="tab" aria-selected="false">Mixer</button>
+    </div>
   </div>
   <div class="panel-body">
 
@@ -260,33 +294,13 @@
         <label class="ctrl"><span>Reverb</span><span class="ctrl-r"><input id="s-reverb" type="range" min="0" max="1" step="0.01"><span class="val" id="v-reverb"></span></span></label>
       </div>
       <div class="sec">
-        <div class="sec-head"><span>View &amp; Tracking</span><button class="ghost" id="btn-sil-only" style="padding:1px 6px;font-size:10.5px;" title="Disable hands/face/body trackers and display only the person silhouette">Silhouette only</button></div>
-        <label class="ctrl"><span data-tip="Choose how the camera feed is displayed: Off hides video, Threshold shows a dim silhouette, Outline runs live Sobel edge detection, Stipple renders blue-noise dots.">Video style</span>
-          <select id="s-videoStyle">
-            <option value="normal">Live mirror</option>
-            <option value="off">Off (stage only)</option>
-            <option value="threshold">Threshold / dim</option>
-            <option value="edges">Outline / edges</option>
-            <option value="stipple">Stippled blue-noise</option>
-          </select>
-        </label>
-        <div id="stipple-opts" style="display:none;margin:5px 0 7px;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;">
-          <div class="sec-head" style="margin-bottom:4px;"><span>Blue-Noise Stipple</span></div>
-          <label class="ctrl" style="margin:4px 0;"><span>Dot color</span><input id="st-color" type="color" style="width:44px;height:22px;padding:0;border:1px solid #444;border-radius:5px;background:none;cursor:pointer;"></label>
-          <label class="ctrl" style="margin:4px 0;"><span>Dot size</span><span class="ctrl-r"><input id="st-size" type="range" min="0.5" max="4.5" step="0.1"><span class="val" id="v-st-size"></span></span></label>
-          <label class="ctrl" style="margin:4px 0;"><span>Density</span><span class="ctrl-r"><input id="st-dens" type="range" min="60" max="220" step="4"><span class="val" id="v-st-dens"></span></span></label>
-          <label class="ctrl" style="margin:4px 0;"><span data-tip="Scales each stipple dot's radius proportionally to local brightness/density. 0% = uniform dots; higher = larger dots in bright areas, finer pinpoints in dim areas.">Size ∝ density</span><span class="ctrl-r"><input id="st-prop" type="range" min="0" max="1.5" step="0.05"><span class="val" id="v-st-prop"></span></span></label>
-          <label class="ctrl" style="margin:4px 0;"><span data-tip="When checked, draws stipple dots on a clean transparent/stage background. Uncheck to keep a soft dimmed video underlay.">Transparent bg</span><input id="st-tbg" type="checkbox"></label>
-          <label class="ctrl" style="margin:4px 0;"><span data-tip="Uses the live person segmentation mask to render blue-noise stipple dots only on your body/hands without drawing the grey silhouette.">Mask to silhouette</span><input id="st-mask" type="checkbox"></label>
-        </div>
-        <label class="ctrl"><span>Mirror</span><span class="ctrl-r"><input id="s-mirror" type="range" min="0" max="1" step="0.01"><span class="val" id="v-mirror"></span></span></label>
+        <div class="sec-head"><span>Tracking</span><button class="ghost" id="btn-sil-only" style="padding:1px 6px;font-size:10.5px;" title="Disable hands/face/body trackers and display only the person silhouette">Silhouette only</button></div>
         <div class="toggle-grid">
           <label class="tog-chip" title="Track and draw hand skeletons &amp; fingertips"><span>Hands</span><input id="s-showHands" type="checkbox"></label>
           <label class="tog-chip" title="Show nose and ear landmarks"><span>Face</span><input id="s-showFace" type="checkbox"></label>
           <label class="tog-chip" title="Track and draw full body pose skeleton"><span>Body</span><input id="s-showBody" type="checkbox"></label>
           <label class="tog-chip" title="Track and display clean segmented person silhouette"><span>Silhouette</span><input id="s-silhouette" type="checkbox"></label>
         </div>
-        <label class="ctrl"><span>Show note labels</span><input id="s-labels" type="checkbox"></label>
         <label class="ctrl"><span>Face modulation</span><input id="s-face" type="checkbox"></label>
       </div>
       <div class="sec">
@@ -318,6 +332,51 @@
       </div>
     </section>
 
+    <!-- ── TAB: STYLE (Themes, Palettes, Video Feed & Post Effects) ── -->
+    <section class="tab-pane" id="tab-style" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head"><span>Themes &amp; Palettes</span></div>
+        <label class="ctrl"><span>Theme</span><select id="th-name" style="max-width:175px;"></select></label>
+        <label class="ctrl"><span data-tip="By note assigns each pitch class (C–B) its swatch color below. Octave spectrum maps pitch smoothly from low (first color) to high (last color).">Color by</span>
+          <select id="th-mode">
+            <option value="pitch">Pitch class (C–B)</option>
+            <option value="octave">Octave spectrum (low → high)</option>
+          </select>
+        </label>
+        <div class="note-swatches" id="th-swatches" title="Click any note swatch to assign a custom color"></div>
+      </div>
+      <div class="sec">
+        <div class="sec-head"><span>Video &amp; Labels</span></div>
+        <label class="ctrl"><span data-tip="Choose how the camera feed is displayed: Off hides video, Threshold shows a dim silhouette, Outline runs live Sobel edge detection, Stipple renders blue-noise dots.">Video style</span>
+          <select id="s-videoStyle">
+            <option value="normal">Live mirror</option>
+            <option value="off">Off (stage only)</option>
+            <option value="threshold">Threshold / dim</option>
+            <option value="edges">Outline / edges</option>
+            <option value="stipple">Stippled blue-noise</option>
+          </select>
+        </label>
+        <div id="stipple-opts" style="display:none;margin:5px 0 7px;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;">
+          <div class="sec-head" style="margin-bottom:4px;"><span>Blue-Noise Stipple</span></div>
+          <label class="ctrl" style="margin:4px 0;"><span>Dot color</span><input id="st-color" type="color" style="width:44px;height:22px;padding:0;border:1px solid #444;border-radius:5px;background:none;cursor:pointer;"></label>
+          <label class="ctrl" style="margin:4px 0;"><span>Dot size</span><span class="ctrl-r"><input id="st-size" type="range" min="0.5" max="4.5" step="0.1"><span class="val" id="v-st-size"></span></span></label>
+          <label class="ctrl" style="margin:4px 0;"><span>Density</span><span class="ctrl-r"><input id="st-dens" type="range" min="60" max="220" step="4"><span class="val" id="v-st-dens"></span></span></label>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="Scales each stipple dot's radius proportionally to local brightness/density. 0% = uniform dots; higher = larger dots in bright areas, finer pinpoints in dim areas.">Size ∝ density</span><span class="ctrl-r"><input id="st-prop" type="range" min="0" max="1.5" step="0.05"><span class="val" id="v-st-prop"></span></span></label>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="When checked, draws stipple dots on a clean transparent/stage background. Uncheck to keep a soft dimmed video underlay.">Transparent bg</span><input id="st-tbg" type="checkbox"></label>
+          <label class="ctrl" style="margin:4px 0;"><span data-tip="Uses the live person segmentation mask to render blue-noise stipple dots only on your body/hands without drawing the grey silhouette.">Mask to silhouette</span><input id="st-mask" type="checkbox"></label>
+        </div>
+        <label class="ctrl"><span>Mirror</span><span class="ctrl-r"><input id="s-mirror" type="range" min="0" max="1" step="0.01"><span class="val" id="v-mirror"></span></span></label>
+        <label class="ctrl"><span>Show note labels</span><input id="s-labels" type="checkbox"></label>
+      </div>
+      <div class="sec">
+        <div class="sec-head"><span>Post Effects</span><button class="ghost" id="reset-fx" style="padding:1px 6px;font-size:10.5px;">Off</button></div>
+        <label class="ctrl"><span data-tip="Adds luminous neon glow and soft bloom halo around strings, pads, and balls.">Neon glow</span><span class="ctrl-r"><input id="fx-glow" type="range" min="0" max="1" step="0.02"><span class="val" id="v-fx-glow"></span></span></label>
+        <label class="ctrl"><span data-tip="Leaves painterly light afterimages as strings vibrate, balls bounce, and hands move.">Motion trails</span><span class="ctrl-r"><input id="fx-trails" type="range" min="0" max="0.88" step="0.02"><span class="val" id="v-fx-trails"></span></span></label>
+        <label class="ctrl"><span data-tip="Soft dark cinema vignette around the edges of the stage.">Vignette</span><span class="ctrl-r"><input id="fx-vig" type="range" min="0" max="1" step="0.02"><span class="val" id="v-fx-vig"></span></span></label>
+        <label class="ctrl"><span data-tip="Subtle retro CRT scanlines overlaid across the canvas.">Scanlines</span><span class="ctrl-r"><input id="fx-scan" type="range" min="0" max="1" step="0.02"><span class="val" id="v-fx-scan"></span></span></label>
+      </div>
+    </section>
+
     <!-- ── TAB: PLAY (Plucking & Interaction Mode) ── -->
     <section class="tab-pane" id="tab-play" role="tabpanel">
       <div class="sec">
@@ -346,7 +405,7 @@
           </select>
         </label>
         <label class="ctrl"><span data-tip="Index fingers only for clean single-note control, or all 5 fingertips for harp-like strums and chords.">Active fingers</span><select id="s-fingers"><option value="index">index fingers</option><option value="all">all fingertips</option></select></label>
-        <label class="ctrl"><span data-tip="Minimum wait (ms) before the same finger can re-pluck the same string. Lower = faster tremolos; higher = fewer accidental double-plucks.">Pluck cooldown</span><span class="ctrl-r"><input id="pl-cooldown" type="range" min="40" max="400" step="10"><span class="val" id="v-pl-cooldown"></span></span></label>
+        <label class="ctrl"><span data-tip="Minimum wait (ms) before the same finger can re-pluck the same string. Lower (down to 2ms) = ultra-fast tremolos; higher = fewer accidental double-plucks.">Pluck cooldown</span><span class="ctrl-r"><input id="pl-cooldown" type="range" min="2" max="400" step="2"><span class="val" id="v-pl-cooldown"></span></span></label>
       </div>
       <div class="sec" id="pl-curl-sec">
         <div class="sec-head"><span>Bend &amp; Depth Control</span><span class="pill-badge" id="curl-live-badge">idle</span></div>
@@ -531,6 +590,15 @@
       </div>
     </section>
 
+    <!-- ── TAB: MIXER (Per-Instrument Buses, Mute/Solo & Live Meters) ── -->
+    <section class="tab-pane" id="tab-mixer" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head"><span>Sound Mixer</span><button class="ghost" id="reset-mix" style="padding:1px 6px;font-size:10.5px;">Reset</button></div>
+        <p class="sec-note">Balance, mute (<b>M</b>), or solo (<b>S</b>) each physical-modeling output bus and master reverb.</p>
+        <div id="mix-strips"></div>
+      </div>
+    </section>
+
     <!-- ── TAB: MAPS (Modulation Matrix) ── -->
     <section class="tab-pane" id="tab-maps" role="tabpanel">
       <div class="sec">
@@ -689,6 +757,62 @@ const MOD_TARGETS = [
   ['vocTract', 'Vocal tract size'],
 ];
 const DEFAULT_STIPPLE = { color: '#dedad0', size: 1.6, dens: 148, prop: 0.65, transparentBg: true, maskSil: false };
+const DEFAULT_FX = { glow: 0, trails: 0, vig: 0, scan: 0 };
+const DEFAULT_MIX = {
+  strings: { gain: 1, mute: false, solo: false },
+  pads:    { gain: 1, mute: false, solo: false },
+  balls:   { gain: 1, mute: false, solo: false },
+  vocal:   { gain: 1, mute: false, solo: false },
+  reverb:  { gain: 1, mute: false, solo: false },
+  master:  { gain: 0.9, mute: false, solo: false },
+};
+const MIX_CHANNELS = [
+  ['strings', 'Strings'],
+  ['pads',    'Pads'],
+  ['balls',   'Balls / Clap'],
+  ['vocal',   'Vocal'],
+  ['reverb',  'Reverb Return'],
+  ['master',  'Master Out'],
+];
+const THEMES = {
+  'Rainbow (pitch)': {
+    mode: 'pitch', bg: '#0c0c0f',
+    colors: ['#f06565', '#f0a865', '#e8e865', '#9ee865', '#65e880', '#65e8c4', '#65c4e8', '#6580e8', '#9e65e8', '#e865e8', '#e865a8', '#f06584'],
+  },
+  'Spectrum (red → UV)': {
+    mode: 'octave', bg: '#0b0a10',
+    colors: ['#e62e3d', '#f25c2a', '#f7941d', '#f5cb2e', '#9be236', '#33d97a', '#26d6c8', '#2ba4f0', '#4b6bf5', '#7c4dff', '#a855ff', '#d46bff'],
+  },
+  'Monochrome': {
+    mode: 'octave', bg: '#0a0a0c',
+    colors: ['#6b707a', '#7c828d', '#8d939f', '#9ea4b0', '#afb5c0', '#c0c5cf', '#cfd3dc', '#dcdfe6', '#e6e8ee', '#eef0f4', '#f5f6f8', '#ffffff'],
+  },
+  'Fire': {
+    mode: 'octave', bg: '#110908',
+    colors: ['#8c1d18', '#b8291e', '#db3e1f', '#f05a22', '#f77825', '#fa962a', '#fcb332', '#fdd046', '#fee46b', '#fff096', '#fff7bd', '#fffce0'],
+  },
+  'Ice': {
+    mode: 'octave', bg: '#070d14',
+    colors: ['#1b3b7a', '#21509e', '#2669bd', '#2b86d6', '#33a5eb', '#4cc2f7', '#6fd6fc', '#93e5ff', '#b5efff', '#d1f6ff', '#e8fbff', '#ffffff'],
+  },
+  'Northern Lights': {
+    mode: 'octave', bg: '#070d11',
+    colors: ['#16a37f', '#22d38a', '#3be89e', '#2dd4bf', '#38bdf8', '#4f8ff7', '#7467f5', '#9855f7', '#bd5cf6', '#db66e8', '#ef7ec8', '#f9a8d4'],
+  },
+  'Geo / Earth': {
+    mode: 'pitch', bg: '#0f0d0b',
+    colors: ['#c85a3a', '#d47442', '#de934b', '#d9b45a', '#b6b863', '#84ab6a', '#599b7c', '#4a8c94', '#587c9e', '#7b6f96', '#9e687f', '#b86259'],
+  },
+  'Cyberpunk': {
+    mode: 'pitch', bg: '#090712',
+    colors: ['#ff2a85', '#ff5e62', '#ff9f1c', '#fee440', '#b5f44a', '#00f5d4', '#00bbf9', '#4361ee', '#7209b7', '#b5179e', '#f72585', '#ff4d94'],
+  },
+  'Pastel Ink': {
+    mode: 'pitch', bg: '#0e0e13',
+    colors: ['#f4a6b8', '#f7be9c', '#f5dca0', '#cfe8a9', '#a3e4c4', '#9ce0e8', '#a3c9f5', '#b8b2f5', '#d4b0f5', '#efb0e6', '#f5b0ce', '#f5b3b3'],
+  },
+};
+const DEFAULT_THEME = () => ({ name: 'Rainbow (pitch)', mode: 'pitch', bg: '#0c0c0f', colors: [...THEMES['Rainbow (pitch)'].colors] });
 const _savedS = store.get('hand-strings-settings') || {};
 const S = Object.assign({
   root: 2, scale: 'minor pentatonic', octave: 3, pitchFrom: 'height', sustain: 3.5, reverb: 0.3,
@@ -700,6 +824,11 @@ const S = Object.assign({
   play: Object.assign({}, DEFAULT_PLAY, _savedS.play || {}),
   voc: Object.assign({}, DEFAULT_VOC, _savedS.voc || {}),
   stipple: Object.assign({}, DEFAULT_STIPPLE, _savedS.stipple || {}),
+  fx: Object.assign({}, DEFAULT_FX, _savedS.fx || {}),
+  mix: Object.fromEntries(MIX_CHANNELS.map(([k]) => [k, Object.assign({}, DEFAULT_MIX[k], _savedS.mix?.[k] || {})])),
+  theme: Object.assign(DEFAULT_THEME(), _savedS.theme || {}, {
+    colors: Array.isArray(_savedS.theme?.colors) && _savedS.theme.colors.length === 12 ? [..._savedS.theme.colors] : [...THEMES['Rainbow (pitch)'].colors],
+  }),
   maps: Array.isArray(_savedS.maps) ? _savedS.maps.map(m => ({ on: m.on !== false, src: m.src || 'jaw', dst: m.dst || 'brightness', amt: Number.isFinite(+m.amt) ? +m.amt : 1 })) : DEFAULT_MAPS(),
   mapsHasBall: true,
 });
@@ -776,25 +905,62 @@ function tunePad(p) {
 const tuneAll = () => { strings.forEach(tuneString); pads.forEach(tunePad); if (typeof refreshTargets === 'function') refreshTargets(); };
 
 // ─── sound ──────────────────────────────────────────────────────────────────────────────────────────────
-let ac, bus, wah, send, lfoDepth, masterComp;
+let ac, bus, wah, send, lfoDepth, masterComp, masterGain, verbReturn;
+const mixBuses = {};                                // per-channel { gain, analyser, buf }
+function makeMixBus(key, dest) {
+  const gn = new GainNode(ac, { gain: 1 });
+  const an = new AnalyserNode(ac, { fftSize: 256, smoothingTimeConstant: 0.65 });
+  gn.connect(an);
+  gn.connect(dest);
+  mixBuses[key] = { gain: gn, an, buf: new Float32Array(an.fftSize) };
+  return gn;
+}
+function applyMixGains() {
+  if (!ac) return;
+  const t = ac.currentTime;
+  const instKeys = ['strings', 'pads', 'balls', 'vocal'];
+  const anySolo = instKeys.some(k => S.mix[k].solo);
+  for (const k of instKeys) {
+    const ch = S.mix[k], b = mixBuses[k];
+    if (!b) continue;
+    const on = !ch.mute && (!anySolo || ch.solo);
+    b.gain.gain.setTargetAtTime(on ? ch.gain : 0, t, 0.02);
+  }
+  if (mixBuses.reverb) {
+    const r = S.mix.reverb;
+    mixBuses.reverb.gain.gain.setTargetAtTime(r.mute ? 0 : r.gain, t, 0.02);
+  }
+  if (mixBuses.master) {
+    const m = S.mix.master;
+    mixBuses.master.gain.gain.setTargetAtTime(m.mute ? 0 : m.gain, t, 0.02);
+  }
+}
 function initAudio() {
   if (ac) return ac.resume();
   ac = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
   bus = new GainNode(ac);                           // every voice comes here
+  makeMixBus('strings', bus);
+  makeMixBus('pads', bus);
+  makeMixBus('balls', bus);
+  makeMixBus('vocal', bus);
   wah = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 18000, Q: 0.7 });   // the mouth opens it
-  const master = new GainNode(ac, { gain: 0.9 });
+  const masterPre = new GainNode(ac, { gain: 1 });
   const comp = new DynamicsCompressorNode(ac, { threshold: -16, ratio: 4, attack: 0.003, release: 0.25 });
   masterComp = comp;
   const hp = new BiquadFilterNode(ac, { type: 'highpass', frequency: 30 });
   send = new GainNode(ac, { gain: S.reverb });
   const verb = new ConvolverNode(ac, { buffer: impulse(3) });
-  bus.connect(wah).connect(master);
-  wah.connect(send).connect(verb).connect(master);
-  master.connect(hp).connect(comp).connect(ac.destination);
+  verbReturn = makeMixBus('reverb', masterPre);
+  masterGain = makeMixBus('master', hp);
+  bus.connect(wah).connect(masterPre);
+  wah.connect(send).connect(verb).connect(verbReturn);
+  masterPre.connect(masterGain);
+  hp.connect(comp).connect(ac.destination);
   const lfo = new OscillatorNode(ac, { frequency: 5.3 });                          // the smile's vibrato
   lfoDepth = new GainNode(ac, { gain: 0 });
   lfo.connect(lfoDepth); lfo.start();
   initVocal();
+  applyMixGains();
   if (window.__onAudioReady) window.__onAudioReady(ac, comp);
   return ac.resume();
 }
@@ -856,7 +1022,7 @@ function initVocal() {
   formants.forEach(f => f.gn.connect(tractSum));
   nasalG.connect(tractSum);
   const amp = new GainNode(ac, { gain: 0 });
-  tractSum.connect(amp).connect(bus);
+  tractSum.connect(amp).connect(mixBuses.vocal.gain);
 
   // Internal vocal vibrato LFO + global LFO
   const vLfo = new OscillatorNode(ac, { frequency: 5.6 });
@@ -994,11 +1160,12 @@ function pluck(s, pos, vel, o = {}) {               // Karplus–Strong, compute
   const vPan = new StereoPannerNode(ac, { pan: s.pan });
   lfoDepth.connect(src.detune);
   let bodyNode = null;
+  const strDest = mixBuses.strings?.gain || bus;
   if (cfg.body > 0.01) {
     bodyNode = new BiquadFilterNode(ac, { type: 'peaking', frequency: 220, Q: 2.2, gain: cfg.body * 9 });
-    src.connect(bodyNode).connect(vGain).connect(vPan).connect(bus);
+    src.connect(bodyNode).connect(vGain).connect(vPan).connect(strDest);
   } else {
-    src.connect(vGain).connect(vPan).connect(bus);
+    src.connect(vGain).connect(vPan).connect(strDest);
   }
   src.onended = () => {
     activeVoices.delete(voice);
@@ -1029,7 +1196,7 @@ function strike(p, r, vel, angle = Math.random() * 6.283, o = {}) {   // modal s
   if (!ac || !MIDI.local) return;
   const f = mtof(midi), t = ac.currentTime + 0.005;
   const out = new GainNode(ac, { gain: 0.2 * cfg.gain * (0.3 + 0.7 * vel) });
-  out.connect(new StereoPannerNode(ac, { pan: p.pan })).connect(bus);
+  out.connect(new StereoPannerNode(ac, { pan: p.pan })).connect(mixBuses.pads?.gain || bus);
   m.modes.forEach((ratio, k) => {
     const ratioEff = k === 0 ? ratio : Math.max(0.25, 1 + (ratio - 1) * cfg.spread);
     const fk = f * ratioEff; if (fk > ac.sampleRate * 0.45) return;
@@ -1951,7 +2118,8 @@ function pinchStart(h) {
 }
 function pinchEnd(h, i) {
   const other = hands[1 - i];
-  if (h.state === 'draw' && draft) {
+  const wasDraw = h.state === 'draw';
+  if (wasDraw && draft) {
     if (dist(draft.a, draft.b) > 50) {
       const s = addString(draft.a, draft.b, true);
       if (editMode) editFocus = s;
@@ -1962,6 +2130,7 @@ function pinchEnd(h, i) {
   }
   if (h.state === 'grab' && h.grab) release(h.grab, h.pinchPt);
   h.state = null; h.grab = null; h.grace = performance.now() + 250;
+  if (editMode && !other.pinch) setEditMode(false);
 }
 function detectHeart(now) {                         // thumbs together and index fingers together, hands open: a ring
   const [A, B] = hands;
@@ -2008,7 +2177,7 @@ function throwBall(at, dx, dy, power) {
     const n = Math.floor(ac.sampleRate * 0.08), b = ac.createBuffer(1, n, ac.sampleRate), x = b.getChannelData(0);
     for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.012));
     const src = new AudioBufferSourceNode(ac, { buffer: b });
-    src.connect(new BiquadFilterNode(ac, { type: 'bandpass', frequency: S.ball.clapFreq, Q: 0.8 })).connect(new GainNode(ac, { gain: 0.25 * power * S.ball.clapGain })).connect(bus);
+    src.connect(new BiquadFilterNode(ac, { type: 'bandpass', frequency: S.ball.clapFreq, Q: 0.8 })).connect(new GainNode(ac, { gain: 0.25 * power * S.ball.clapGain })).connect(mixBuses.balls?.gain || bus);
     src.start();
   }
 }
@@ -2199,7 +2368,7 @@ function playWith(h, i, now) {                      // virtual-depth crossing, 9
       for (const p of pads) {
         if (dist(prev, p) <= p.r || dist(cur, p) > p.r) continue;
         const key = i + '.' + tip + '.' + p.id;
-        if (now - (cooldown.get(key) || 0) < Math.max(120, cdMs)) continue;
+        if (now - (cooldown.get(key) || 0) < cdMs) continue;
         cooldown.set(key, now); strike(p, clamp(segDist(p, prev, { x: 2 * cur.x - prev.x, y: 2 * cur.y - prev.y }).d / p.r), speedVel, Math.atan2(cur.y - p.y, cur.x - p.x));
       }
     }
@@ -2303,8 +2472,9 @@ cv.addEventListener('pointermove', e => {
     if (speed > 260) {
       const vel = clamp(speed / 1400, 0.15, 1);
       for (const s of strings) {
+        if (s.silent) continue;
         const t = segCross(mouse.p, p, s.a, s.b);
-        if (t > 0.04 && t < 0.96 && now - (cooldown.get('m' + s.id) || 0) > 140) { cooldown.set('m' + s.id, now); pluck(s, t, vel); }
+        if (t > 0.04 && t < 0.96 && now - (cooldown.get('m' + s.id) || 0) >= S.play.cooldown) { cooldown.set('m' + s.id, now); pluck(s, t, vel); }
       }
     }
   }
@@ -2806,6 +2976,99 @@ $('reset-pad').onclick = () => {
   refreshTargets();
 };
 
+// Themes & Palettes UI
+const thNameEl = $('th-name'), thModeEl = $('th-mode'), thWrapEl = $('th-swatches');
+thNameEl.add(new Option('Custom', 'Custom'));
+Object.keys(THEMES).forEach(n => thNameEl.add(new Option(n, n)));
+const swatchInputs = [];
+NAMES.forEach((n, idx) => {
+  const lbl = document.createElement('label'); lbl.className = 'swatch';
+  const sp = document.createElement('span'); sp.textContent = n;
+  const inp = document.createElement('input'); inp.type = 'color'; inp.value = S.theme.colors[idx];
+  inp.addEventListener('input', () => {
+    S.theme.colors[idx] = inp.value;
+    S.theme.name = 'Custom';
+    thNameEl.value = 'Custom';
+    saveSettings();
+  });
+  lbl.append(sp, inp); thWrapEl.appendChild(lbl); swatchInputs.push(inp);
+});
+function syncThemeUI() {
+  thNameEl.value = [...thNameEl.options].some(o => o.value === S.theme.name) ? S.theme.name : 'Custom';
+  thModeEl.value = S.theme.mode || 'pitch';
+  S.theme.colors.forEach((c, i) => { if (swatchInputs[i]) swatchInputs[i].value = c; });
+}
+thNameEl.onchange = () => {
+  const pre = THEMES[thNameEl.value];
+  if (!pre) return;
+  S.theme.name = thNameEl.value;
+  S.theme.mode = pre.mode;
+  S.theme.bg = pre.bg;
+  S.theme.colors = [...pre.colors];
+  syncThemeUI(); saveSettings();
+};
+thModeEl.onchange = () => { S.theme.mode = thModeEl.value; saveSettings(); };
+syncThemeUI();
+PM_BINDINGS.push(syncThemeUI);
+
+// Mixer UI
+const mixMeterEls = {};
+const mixUI = {};
+function buildMixerUI() {
+  const wrap = $('mix-strips'); if (!wrap) return;
+  wrap.innerHTML = '';
+  for (const [key, title] of MIX_CHANNELS) {
+    const ch = S.mix[key];
+    const isInst = !['reverb', 'master'].includes(key);
+    const strip = document.createElement('div'); strip.className = 'mix-strip';
+    const top = document.createElement('div'); top.className = 'mix-top';
+    const name = document.createElement('span'); name.className = 'mix-name'; name.textContent = title;
+    const mBtn = document.createElement('button'); mBtn.className = 'mix-btn'; mBtn.textContent = 'M'; mBtn.title = 'Mute ' + title;
+    mBtn.onclick = () => { ch.mute = !ch.mute; syncMixUI(); applyMixGains(); saveSettings(); };
+    top.append(name, mBtn);
+    let sBtn = null;
+    if (isInst) {
+      sBtn = document.createElement('button'); sBtn.className = 'mix-btn'; sBtn.textContent = 'S'; sBtn.title = 'Solo ' + title;
+      sBtn.onclick = () => { ch.solo = !ch.solo; syncMixUI(); applyMixGains(); saveSettings(); };
+      top.append(sBtn);
+    }
+    const bot = document.createElement('div'); bot.className = 'mix-bot';
+    const rng = document.createElement('input'); rng.type = 'range'; rng.min = 0; rng.max = 1.5; rng.step = 0.02; rng.value = ch.gain;
+    const val = document.createElement('span'); val.className = 'val';
+    rng.oninput = () => { ch.gain = +rng.value; val.textContent = fmtPct(ch.gain); applyMixGains(); saveSettings(); };
+    bot.append(rng, val);
+    const meter = document.createElement('div'); meter.className = 'mix-meter';
+    const fill = document.createElement('i'); meter.append(fill);
+    strip.append(top, bot, meter);
+    wrap.append(strip);
+    mixMeterEls[key] = fill;
+    mixUI[key] = { mBtn, sBtn, rng, val };
+  }
+}
+function syncMixUI() {
+  for (const [key] of MIX_CHANNELS) {
+    const ch = S.mix[key], u = mixUI[key]; if (!u) continue;
+    u.mBtn.classList.toggle('m-on', !!ch.mute);
+    if (u.sBtn) u.sBtn.classList.toggle('s-on', !!ch.solo);
+    u.rng.value = ch.gain;
+    u.val.textContent = fmtPct(ch.gain);
+  }
+}
+buildMixerUI();
+syncMixUI();
+PM_BINDINGS.push(() => { syncMixUI(); applyMixGains(); });
+$('reset-mix').onclick = () => {
+  for (const [k] of MIX_CHANNELS) Object.assign(S.mix[k], DEFAULT_MIX[k]);
+  syncMixUI(); applyMixGains(); saveSettings();
+};
+
+// Post effects controls
+bindSub('fx', 'glow', 'fx-glow', 'v-fx-glow', fmtPct);
+bindSub('fx', 'trails', 'fx-trails', 'v-fx-trails', fmtPct);
+bindSub('fx', 'vig', 'fx-vig', 'v-fx-vig', fmtPct);
+bindSub('fx', 'scan', 'fx-scan', 'v-fx-scan', fmtPct);
+$('reset-fx').onclick = () => { Object.assign(S.fx, DEFAULT_FX); PM_BINDINGS.forEach(f => f()); saveSettings(); };
+
 // Blue-noise stipple controls
 bindSub('stipple', 'color', 'st-color', null, null);
 bindSub('stipple', 'size', 'st-size', 'v-st-size', v => v.toFixed(1) + 'px');
@@ -3016,7 +3279,7 @@ function captureConfig(name) {
     }),
     settings: {
       root: S.root, scale: S.scale, octave: S.octave, pitchFrom: S.pitchFrom, sustain: S.sustain, reverb: S.reverb, fingers: S.fingers,
-      str: { ...S.str }, pad: { ...S.pad }, ball: { ...S.ball }, play: { ...S.play }, voc: { ...S.voc }, maps: S.maps.map(m => ({ ...m })),
+      str: { ...S.str }, pad: { ...S.pad }, ball: { ...S.ball }, play: { ...S.play }, voc: { ...S.voc }, theme: { ...S.theme, colors: [...S.theme.colors] }, maps: S.maps.map(m => ({ ...m })),
     },
   };
 }
@@ -3032,6 +3295,10 @@ function applyConfig(cfg) {
     if (cfg.settings.ball) Object.assign(S.ball, DEFAULT_BALL, cfg.settings.ball);
     if (cfg.settings.play) Object.assign(S.play, DEFAULT_PLAY, cfg.settings.play);
     if (cfg.settings.voc) Object.assign(S.voc, DEFAULT_VOC, cfg.settings.voc);
+    if (cfg.settings.theme) {
+      Object.assign(S.theme, DEFAULT_THEME(), cfg.settings.theme);
+      if (Array.isArray(cfg.settings.theme.colors) && cfg.settings.theme.colors.length === 12) S.theme.colors = [...cfg.settings.theme.colors];
+    }
     if (Array.isArray(cfg.settings.maps)) S.maps = cfg.settings.maps.map(m => ({ on: m.on !== false, src: m.src || 'jaw', dst: m.dst || 'brightness', amt: Number.isFinite(+m.amt) ? +m.amt : 1 }));
     syncCoreUI();
     PM_BINDINGS.forEach(f => f());
@@ -3163,7 +3430,21 @@ function resize() {
     tuneAll(); save();
   }
 }
-const hue = m => (((m % 12) + 12) % 12) * 30;
+function hexToRgb(hex) {
+  const n = parseInt((hex || '#f06565').replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function noteRgb(midi) {
+  const cols = S.theme.colors;
+  if (S.theme.mode === 'octave') {
+    const u = clamp((midi - 24) / 72, 0, 1) * (cols.length - 1);
+    const i = Math.min(cols.length - 2, Math.floor(u)), f = u - i;
+    const a = hexToRgb(cols[i]), b = hexToRgb(cols[i + 1]);
+    return [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f), Math.round(a[2] + (b[2] - a[2]) * f)];
+  }
+  return hexToRgb(cols[((midi % 12) + 12) % 12]);
+}
+const noteRgba = (midi, a = 1) => { const [r, gr, b] = noteRgb(midi); return a >= 1 ? `rgb(${r},${gr},${b})` : `rgba(${r},${gr},${b},${a})`; };
 function label(text, x, y, color) {
   g.font = '600 12px system-ui, sans-serif'; const w = g.measureText(text).width + 10;
   g.fillStyle = 'rgba(10,10,14,0.7)'; g.beginPath(); g.roundRect(x - w / 2, y - 9, w, 18, 9); g.fill();
@@ -3193,13 +3474,13 @@ function drawString(s, now, held) {
     g.restore();
     return;
   }
-  const col = `hsl(${hue(s.midi)} 85% 68%)`;
+  const col = noteRgba(s.midi);
   let A = 0, age = 0;
   if (s.hit) { age = (now - s.hit.t) / 1000; A = s.hit.vel * Math.min(46, L * 0.14) * Math.exp(-age * Math.max(1.6, 6.9 / s.hit.T60)); if (A < 0.2) A = 0; }   // exaggerated, so you can see it
   const fv = 2.2 + clamp(s.midi - 36, 0, 48) * 0.05;   // a slowed-down stand-in for the string's frequency, so the eye can follow it
   g.lineCap = 'round';
   g.strokeStyle = col; g.lineWidth = 1.5 + 2.5 * (1 - s.damp) + (A ? 1 : 0);
-  g.shadowColor = col; g.shadowBlur = A ? 16 : held ? 10 : 4;
+  g.shadowColor = col; g.shadowBlur = (A ? 16 : held ? 10 : 4) + (S.fx.glow || 0) * 28;
   g.beginPath();
   const pos = s.hit?.pos ?? 0.5, steps = A ? 120 : 1;
   const amps = [];                                  // the first 8 modes: excited by where you plucked, the higher ones dying sooner
@@ -3229,7 +3510,7 @@ function drawString(s, now, held) {
 }
 const RING = [0, 1, 2, 0, 3, 1, 4, 2];               // the drum head's modes, by how many times they wave around the rim (0: the whole head breathes)
 function drawPad(p, now, held) {
-  const col = `hsl(${hue(p.midi)} 75% 62%)`, m = MATERIAL[p.mat];
+  const col = noteRgba(p.midi), m = MATERIAL[p.mat];
   let k = 0, age = 9;
   if (p.hit) { age = (now - p.hit.t) / 1000; k = p.hit.vel * Math.exp(-age * 5 / Math.max(0.4, p.hit.T)); }
   const outline = scale => {                        // the rim, wobbling in the modes the hit excited, aimed where it landed
@@ -3246,12 +3527,12 @@ function drawPad(p, now, held) {
       j ? g.lineTo(p.x + r * Math.cos(th), p.y + r * Math.sin(th)) : g.moveTo(p.x + r * Math.cos(th), p.y + r * Math.sin(th));
     }
   };
-  g.fillStyle = `hsl(${hue(p.midi)} 70% 50% / ${0.14 + 0.45 * k})`;
-  g.strokeStyle = col; g.lineWidth = held ? 3 : 2; g.shadowColor = col; g.shadowBlur = 6 + 24 * k;
+  g.fillStyle = noteRgba(p.midi, 0.14 + 0.45 * k);
+  g.strokeStyle = col; g.lineWidth = held ? 3 : 2; g.shadowColor = col; g.shadowBlur = (6 + 24 * k) + (S.fx.glow || 0) * 28;
   outline(1); g.fill(); g.stroke(); g.shadowBlur = 0;
   if (p.mat === 'glass' || p.mat === 'bell') { g.lineWidth = 1; outline(0.82); g.stroke(); }
   if (p.mat === 'drum') { g.lineWidth = 1; g.setLineDash([3, 5]); outline(0.9); g.stroke(); g.setLineDash([]); }
-  if (age < 0.6) { g.strokeStyle = `hsl(${hue(p.midi)} 90% 75% / ${1 - age / 0.6})`; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + age * 1.2), 0, 7); g.stroke(); }
+  if (age < 0.6) { g.strokeStyle = noteRgba(p.midi, 1 - age / 0.6); g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + age * 1.2), 0, 7); g.stroke(); }
   if (activeTab === 'pads' && p.id === selPadId) {
     g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
     g.beginPath(); g.arc(p.x, p.y, p.r + 7, 0, 7); g.stroke(); g.setLineDash([]);
@@ -3429,7 +3710,14 @@ function frame(now) {
   updateAttachments();
   applyModulation(now);
   stepBalls(now, Math.min(0.033, (now - (frame.last || now)) / 1000)); frame.last = now;
-  g.fillStyle = '#0c0c0f'; g.fillRect(0, 0, W, H);
+  const bgHex = S.theme.bg || '#0c0c0f';
+  if (S.fx.trails > 0.01) {
+    const [br, bg, bb] = hexToRgb(bgHex);
+    g.fillStyle = `rgba(${br},${bg},${bb},${clamp(1 - S.fx.trails, 0.08, 1)})`;
+    g.fillRect(0, 0, W, H);
+  } else {
+    g.fillStyle = bgHex; g.fillRect(0, 0, W, H);
+  }
   if (S.silhouette) {
     drawSilhouette();
   } else {
@@ -3593,6 +3881,42 @@ function frame(now) {
       g.strokeStyle = snapHold.armed ? '#6dd3b3' : '#f2c14e'; g.lineWidth = 3.5;
       g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + snapHold.progress * Math.PI * 2); g.stroke();
       label((snapHold.armed ? 'Snap: ' : '') + snapHold.label, x, y - 30, snapHold.armed ? '#6dd3b3' : '#f2c14e');
+    }
+  }
+  // Optional post-processing effects (neon bloom, vignette, scanlines)
+  if (S.fx.glow > 0.05) {
+    if (!frame.bloomCv) { frame.bloomCv = document.createElement('canvas'); frame.bloomG = frame.bloomCv.getContext('2d'); }
+    const bw = Math.max(64, Math.round(W * 0.2)), bh = Math.max(36, Math.round(H * 0.2));
+    if (frame.bloomCv.width !== bw || frame.bloomCv.height !== bh) { frame.bloomCv.width = bw; frame.bloomCv.height = bh; }
+    frame.bloomG.clearRect(0, 0, bw, bh);
+    frame.bloomG.drawImage(cv, 0, 0, bw, bh);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = S.fx.glow * 0.45;
+    g.filter = `blur(${Math.round(6 + S.fx.glow * 12)}px)`;
+    g.drawImage(frame.bloomCv, 0, 0, W, H);
+    g.restore();
+  }
+  if (S.fx.vig > 0.01) {
+    const rad = Math.hypot(W, H) * 0.62;
+    const vg = g.createRadialGradient(W / 2, H / 2, rad * 0.35, W / 2, H / 2, rad);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(0,0,0,${S.fx.vig * 0.85})`);
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  }
+  if (S.fx.scan > 0.01) {
+    g.fillStyle = `rgba(0,0,0,${S.fx.scan * 0.34})`;
+    for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
+  }
+  // Live meters in Mixer tab
+  if (ac && activeTab === 'mixer') {
+    for (const [key] of MIX_CHANNELS) {
+      const b = mixBuses[key], fill = mixMeterEls[key];
+      if (!b || !fill) continue;
+      b.an.getFloatTimeDomainData(b.buf);
+      let pk = 0;
+      for (let i = 0; i < b.buf.length; i++) { const v = Math.abs(b.buf[i]); if (v > pk) pk = v; }
+      fill.style.width = clamp(pk * 180, 0, 100) + '%';
     }
   }
   // Live meters in Maps tab and Play tab

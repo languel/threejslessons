@@ -3,3 +3,4 @@ vendor/mediapipe/models/
 vendor/depth/
 exports/
 node_modules/
+mrt3_bridge.log

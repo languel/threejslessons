@@ -1,0 +1,2372 @@
+<!doctype html>
+<!--
+  Strings in the Air: a standalone Web Audio + MediaPipe instrument (part of the Web Audio lesson, examples/lessons/webaudio).
+  See yourself in a mirror; pinch with both hands and pull to stretch a Karplus–Strong string between them; join thumbs and
+  index fingers (a ring, a heart) to make a struck pad. Swipe a fingertip across a string to pluck it, poke a pad to hit it,
+  pinch one to move it, clap to throw a ball that bounces off everything it plays. Every pitch comes from where the thing is, snapped to a scale you choose. The face modulates:
+  mouth → brightness, brows → reverb, smile → vibrato, eyes closed → long sustain.
+  One file, no build: MediaPipe Tasks Vision from jsDelivr, models from Google's storage, the sound in plain Web Audio.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strings in the Air</title>
+<style>
+  :root {
+    --ink: #eee8dc; --dim: #9a958c; --accent: #f2c14e; --warm: #c8664f; --mint: #6dd3b3;
+    --panel: rgba(15, 15, 20, 0.88); --surface: rgba(255, 255, 255, 0.045);
+    --border: rgba(255, 255, 255, 0.11); --border-strong: rgba(255, 255, 255, 0.18);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0c0f; color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  video { position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: #26262f; border: 1px solid #3f3f4a; border-radius: 6px; padding: 5px 10px; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+  button:hover { border-color: var(--accent); background: #2e2e39; }
+  button.primary { background: var(--warm); border-color: var(--warm); color: #fff; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.accent { background: rgba(242, 193, 78, 0.14); border-color: rgba(242, 193, 78, 0.45); color: var(--accent); font-weight: 600; }
+  button.accent:hover { background: rgba(242, 193, 78, 0.22); border-color: var(--accent); }
+  button.ghost { background: transparent; border-color: var(--border); color: var(--dim); padding: 3px 7px; font-size: 12px; }
+  button.ghost:hover { color: var(--ink); border-color: var(--border-strong); background: var(--surface); }
+  select { background: #1e1e26; border: 1px solid #3f3f4a; border-radius: 6px; padding: 3px 6px; font-size: 12.5px; }
+  select:focus, input:focus { outline: none; border-color: var(--accent); }
+
+  #start { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #23202a, #0c0c0f 70%); z-index: 10; padding: 16px; }
+  #start .card { max-width: 560px; font-size: 14px; }
+  #start h1 { font-size: 34px; margin: 0 0 6px; font-weight: 650; letter-spacing: -0.01em; }
+  #start p { color: var(--dim); margin: 0 0 12px; }
+  #start .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  #start .film { margin-top: 10px; align-items: center; color: var(--dim); font-size: 14px; }
+  #start .film select { max-width: 100%; }
+  #credit { position: fixed; right: 12px; bottom: 10px; font: 11px system-ui, sans-serif; color: rgba(255,255,255,0.55); pointer-events: auto; z-index: 3; }
+  #credit a { color: inherit; }
+  #start .err { color: var(--warm); min-height: 1.4em; margin-top: 10px; }
+
+  /* ── Polished RHS Studio Panel ── */
+  #panel {
+    position: fixed; top: 12px; right: 12px; width: 344px; max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px); display: flex; flex-direction: column; overflow: hidden;
+    background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); z-index: 5; backdrop-filter: blur(12px);
+  }
+  #panel.collapsed { width: auto; }
+  #panel.collapsed .tabs, #panel.collapsed .panel-body, #panel.collapsed .panel-foot { display: none; }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 12px; border-bottom: 1px solid var(--border); user-select: none;
+  }
+  #panel.collapsed .panel-head { border-bottom: none; padding: 7px 11px; }
+  .panel-head .brand { font-weight: 650; font-size: 13px; letter-spacing: 0.01em; display: flex; align-items: center; gap: 7px; }
+  .panel-head .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 6px;
+    background: rgba(0, 0, 0, 0.24); border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    background: transparent; border: 1px solid transparent; border-radius: 7px;
+    padding: 5px 4px; font-size: 11.5px; font-weight: 550; color: var(--dim);
+    text-align: center; cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .tab-btn.inst { color: #b8b2a6; }
+  .tab-btn:hover { color: var(--ink); background: var(--surface); border-color: transparent; }
+  .tab-btn.active { color: var(--accent); background: rgba(242, 193, 78, 0.14); border-color: rgba(242, 193, 78, 0.38); font-weight: 650; }
+  .vowel-pad {
+    position: relative; width: 100%; height: 112px; border-radius: 9px; margin: 6px 0 8px;
+    background: radial-gradient(circle at 25% 25%, rgba(109, 211, 179, 0.14), transparent 55%),
+                radial-gradient(circle at 75% 80%, rgba(200, 102, 79, 0.16), transparent 60%),
+                rgba(10, 10, 15, 0.72);
+    border: 1px solid var(--border-strong); cursor: crosshair; touch-action: none; user-select: none; overflow: hidden;
+  }
+  .vowel-pad::before, .vowel-pad::after { content: ''; position: absolute; background: rgba(255,255,255,0.06); pointer-events: none; }
+  .vowel-pad::before { left: 50%; top: 0; bottom: 0; width: 1px; }
+  .vowel-pad::after { top: 50%; left: 0; right: 0; height: 1px; }
+  .vowel-lbl { position: absolute; font-size: 11px; font-weight: 600; color: rgba(238,232,220,0.45); pointer-events: none; transform: translate(-50%, -50%); }
+  .vowel-dot {
+    position: absolute; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%);
+    background: var(--accent); border: 2px solid #fff; box-shadow: 0 0 12px var(--accent); pointer-events: none;
+  }
+  .vowel-dot.singing { background: var(--mint); box-shadow: 0 0 16px var(--mint); }
+  .panel-body { overflow-y: auto; padding: 10px 12px; flex: 1; scrollbar-width: thin; scrollbar-color: #3a3a46 transparent; }
+  .panel-body::-webkit-scrollbar { width: 6px; }
+  .panel-body::-webkit-scrollbar-thumb { background: #3a3a46; border-radius: 3px; }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .sec { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .sec:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+  .sec-head {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim);
+  }
+  .sec-note { font-size: 11.5px; color: var(--dim); margin: 0 0 8px; line-height: 1.4; }
+  .ctrl { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; color: var(--dim); font-size: 12.5px; }
+  .ctrl > span:first-child { flex: 1; min-width: 0; }
+  .ctrl > span[data-tip] { position: relative; cursor: help; text-decoration: underline dotted rgba(238,232,220,0.28); text-underline-offset: 3px; }
+  .ctrl > span[data-tip]:hover { color: var(--ink); }
+  .ctrl > span[data-tip]:hover::after {
+    content: attr(data-tip); position: absolute; left: 0; bottom: calc(100% + 6px); width: 250px;
+    background: #14141b; color: var(--ink); border: 1px solid var(--border-strong); border-radius: 8px;
+    padding: 7px 9px; font-size: 11.5px; line-height: 1.4; font-weight: 400; text-decoration: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.65); z-index: 30; pointer-events: none; white-space: normal;
+  }
+  .ctrl .ctrl-r { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .ctrl input[type=range] { width: 112px; accent-color: var(--accent); margin: 0; }
+  .ctrl input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+  .ctrl .val { width: 42px; text-align: right; font-size: 11.5px; color: var(--ink); font-variant-numeric: tabular-nums; opacity: 0.9; }
+  .btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .panel-foot {
+    display: flex; gap: 5px; padding: 8px 10px; border-top: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.22); flex-wrap: wrap;
+  }
+  .panel-foot button { flex: 1; padding: 4px 6px; font-size: 11.5px; text-align: center; white-space: nowrap; }
+  .panel-foot button.active { background: rgba(242, 193, 78, 0.18); border-color: var(--accent); color: var(--accent); }
+  .mon { font-size: 11.5px; color: var(--dim); margin-top: 5px; font-variant-numeric: tabular-nums; }
+  .mon.warn { color: var(--warm); }
+  .hint-box { font-size: 11.5px; color: var(--dim); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; margin-top: 8px; line-height: 1.45; }
+  .hint-box b { color: var(--ink); font-weight: 600; }
+
+  /* ── Maps Panel Cards ── */
+  .map-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 8px; margin-bottom: 7px; transition: border-color 0.15s;
+  }
+  .map-card.off { opacity: 0.5; }
+  .map-card:hover { border-color: var(--border-strong); }
+  .map-top { display: flex; align-items: center; gap: 4px; }
+  .map-top select { flex: 1; min-width: 0; font-size: 11.5px; padding: 2px 4px; }
+  .map-top .arrow { color: var(--accent); font-size: 11px; flex-shrink: 0; }
+  .map-top .del-btn { padding: 1px 6px; font-size: 11px; color: var(--dim); background: transparent; border-color: transparent; }
+  .map-top .del-btn:hover { color: var(--warm); border-color: rgba(200,102,79,0.4); }
+  .map-bot { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .meter-track { position: relative; flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
+  .meter-fill { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--mint)); border-radius: 99px; transition: width 0.05s linear; }
+  .meter-thresh { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,0.85); pointer-events: none; }
+  .map-bot input[type=range] { width: 76px; accent-color: var(--accent); margin: 0; }
+  .map-bot .val { width: 38px; text-align: right; font-size: 11px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .map-status { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--dim); margin-bottom: 8px; }
+  .pill-badge { font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--dim); }
+  .pill-badge.live { color: var(--mint); border-color: rgba(109, 211, 179, 0.35); background: rgba(109, 211, 179, 0.1); }
+
+  /* ── MIDI Mapper Modal ── */
+  #mapper { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,0.65); display: grid; place-items: center; padding: 16px; }
+  #mapper[hidden] { display: none; }
+  #mapper .sheet { background: #17171b; border: 1px solid #3a3a42; border-radius: 12px; padding: 16px 18px; width: min(860px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+  #mapper h2 { margin: 0 0 6px; font-size: 18px; }
+  #mapper p { color: var(--dim); font-size: 13px; margin: 6px 0; }
+  #mapper p.small { font-size: 12px; }
+  #mapper table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  #mapper th { text-align: left; color: var(--dim); font-weight: 500; padding: 4px; }
+  #mapper td { padding: 3px 4px; }
+  #mapper td.map-help { color: var(--dim); font-size: 11.5px; padding: 0 4px 8px; border-bottom: 1px solid #2a2a30; }
+  #mapper input[type=number] { width: 72px; background: #222228; border: 1px solid #44444c; border-radius: 5px; padding: 2px 4px; }
+  #mapper input:disabled { opacity: 0.35; }
+  #mapper td button { padding: 2px 8px; margin-right: 4px; }
+  #mapper textarea { width: 100%; background: #111; color: var(--ink); border: 1px solid #44444c; border-radius: 6px; font: 12px ui-monospace, Menlo, monospace; margin-top: 6px; }
+  #mapper .btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  #map-err { color: var(--dim); font-size: 12px; }
+
+  /* ── Top-Left HUD (clean, no fixed 3-bar block) ── */
+  #hud { position: fixed; top: 12px; left: 12px; z-index: 5; pointer-events: none; }
+  #hud .title { font-weight: 650; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+  #hud .back { pointer-events: auto; color: var(--dim); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+  #hud .back:hover { color: var(--accent); }
+  #mode-btn { pointer-events: auto; font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; padding: 3px 10px; border-radius: 999px; background: #22222c; border: 1px solid #444452; color: var(--ink); cursor: pointer; }
+  #mode-btn.edit { background: rgba(242, 193, 78, 0.2); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 12px rgba(242, 193, 78, 0.25); }
+  #edit-frame { position: fixed; inset: 0; pointer-events: none; z-index: 4; border: 3px solid transparent; transition: border-color 0.2s; }
+  #edit-frame.on { border-color: rgba(242, 193, 78, 0.55); }
+  #status { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
+  #help { position: fixed; bottom: 12px; left: 12px; z-index: 4; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 14px; font-size: 12px; color: var(--dim); max-width: min(720px, calc(100vw - 376px)); backdrop-filter: blur(8px); }
+  #help b { color: var(--ink); font-weight: 600; }
+  #help.hidden { display: none; }
+  @media (max-width: 640px) { #help { font-size: 11.5px; bottom: auto; top: 68px; max-width: calc(100vw - 24px); } #panel { width: calc(100vw - 24px); left: 12px; top: auto; bottom: 12px; max-height: 55vh; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<video id="v" playsinline muted></video>
+
+<div id="start"><div class="card">
+  <p style="margin-bottom:10px;font-size:13px;"><a href="index.html" style="color:var(--dim);text-decoration:none;">← Back to Three.js lessons</a></p>
+  <h1>Strings in the Air</h1>
+  <p>A mirror you can play. Stretch plucked Karplus–Strong strings between your hands, join thumbs and index fingers to form struck drum and bell pads, and clap to launch bouncing balls that play everything they hit.</p>
+  <p>Every pitch snaps to a scale you choose, and your face modulates the sound—mouth opens brightness, brows add reverb, smile adds vibrato, eyes closed holds sustain. Everything runs locally in your browser.</p>
+  <div class="row"><button class="primary" id="go-cam">Start with camera</button><button id="go-mouse">Mouse only</button></div>
+  <div class="row film"><span>No camera? Play along with a film:</span><select id="film-pick"></select><button id="go-film">Play the film</button></div>
+  <div class="err" id="err"></div>
+</div></div>
+
+<div id="edit-frame"></div>
+<div id="credit" hidden></div>
+<div id="hud">
+  <div class="title"><a class="back" href="index.html" title="Back to all lessons">← Lessons</a> Strings in the Air <button id="mode-btn" title="Toggle Edit Mode (E key, Esc to exit)">PLAY MODE</button></div>
+  <div id="status"></div>
+</div>
+
+<aside id="panel">
+  <div class="panel-head">
+    <div class="brand"><span class="dot"></span>Studio</div>
+    <button class="ghost" id="panel-toggle" title="Collapse or expand panel">Hide</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="setup" role="tab" aria-selected="true">Setup</button>
+    <button class="tab-btn" data-tab="play" role="tab" aria-selected="false">Play</button>
+    <button class="tab-btn" data-tab="maps" role="tab" aria-selected="false">Maps</button>
+    <button class="tab-btn" data-tab="midi" role="tab" aria-selected="false">MIDI</button>
+    <button class="tab-btn inst" data-tab="strings" role="tab" aria-selected="false">Strings</button>
+    <button class="tab-btn inst" data-tab="pads" role="tab" aria-selected="false">Pads</button>
+    <button class="tab-btn inst" data-tab="balls" role="tab" aria-selected="false">Balls</button>
+    <button class="tab-btn inst" data-tab="vocal" role="tab" aria-selected="false">Vocal</button>
+  </div>
+  <div class="panel-body">
+
+    <!-- ── TAB: SETUP ── -->
+    <section class="tab-pane active" id="tab-setup" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head"><span>Tuning &amp; Space</span></div>
+        <label class="ctrl"><span>Key</span><select id="s-root"></select></label>
+        <label class="ctrl"><span>Scale</span><select id="s-scale"></select></label>
+        <label class="ctrl"><span>Register</span><span class="ctrl-r"><input id="s-octave" type="range" min="1" max="5" step="1"><span class="val" id="v-octave"></span></span></label>
+        <label class="ctrl"><span>Reverb</span><span class="ctrl-r"><input id="s-reverb" type="range" min="0" max="1" step="0.01"><span class="val" id="v-reverb"></span></span></label>
+      </div>
+      <div class="sec">
+        <div class="sec-head"><span>View &amp; Tracking</span></div>
+        <label class="ctrl"><span>Mirror</span><span class="ctrl-r"><input id="s-mirror" type="range" min="0" max="1" step="0.01"><span class="val" id="v-mirror"></span></span></label>
+        <label class="ctrl"><span>Skeleton</span><select id="s-skeleton"><option value="off">off</option><option value="hands">hands</option><option value="full">hands, face, body</option></select></label>
+        <label class="ctrl"><span>Face tracking</span><input id="s-face" type="checkbox"></label>
+      </div>
+      <div class="sec" id="configs">
+        <div class="sec-head"><span>Presets (Save / Load)</span></div>
+        <div class="btns" style="margin-top:4px;">
+          <input id="cfg-name" type="text" placeholder="Preset name…" style="flex:1;min-width:0;background:#1a1a22;border:1px solid #3f3f4a;border-radius:6px;padding:4px 7px;font-size:12px;">
+          <button id="cfg-save">Save</button>
+        </div>
+        <div class="btns" style="margin-top:6px;">
+          <select id="cfg-list" style="flex:1;min-width:0;"></select>
+          <button id="cfg-load">Load</button>
+          <button id="cfg-del" title="Delete selected saved preset">✕</button>
+        </div>
+        <div class="btns" style="margin-top:6px;">
+          <button id="cfg-export" style="flex:1;">Export .json</button>
+          <button id="cfg-import" style="flex:1;">Import .json</button>
+          <input id="cfg-file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <div class="mon" id="cfg-msg"></div>
+      </div>
+    </section>
+
+    <!-- ── TAB: PLAY (Plucking & Interaction Mode) ── -->
+    <section class="tab-pane" id="tab-play" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head"><span>Plucking Feel</span></div>
+        <p class="sec-note">Use finger bend as virtual depth: <b>0%</b> plucks with open fingers; raise <b>Min bend</b> so open hands float silently over strings.</p>
+        <div class="btns" style="margin-top:0;margin-bottom:8px;">
+          <button class="ghost" id="feel-open" style="flex:1;" title="Always pluck on crossing, even with open fingers">Open</button>
+          <button class="ghost" id="feel-light" style="flex:1;" title="Small bend or bend-change across string plucks">Light bend</button>
+          <button class="ghost" id="feel-ctrl" style="flex:1;" title="Deliberate bend required to engage strings">Controlled</button>
+        </div>
+        <label class="ctrl"><span data-tip="How a finger plucks a string: Cross uses bend as virtual depth; State change also triggers when bending or flicking across a string; Curl plucks in place near a string.">Trigger</span>
+          <select id="pl-mode">
+            <option value="cross">Cross string (bend = depth)</option>
+            <option value="state">Cross + state change (bend/flick)</option>
+            <option value="curl">Finger curl in place (ext → bent)</option>
+            <option value="both">Cross + curl in place</option>
+          </select>
+        </label>
+        <label class="ctrl"><span data-tip="Choose which hand(s) can pluck strings. Restricting to one hand lets the other hand hold/bend strings or modulate freely without accidental plucks.">Active hands</span>
+          <select id="pl-hands">
+            <option value="both">Both hands</option>
+            <option value="R">Right hand only</option>
+            <option value="L">Left hand only</option>
+          </select>
+        </label>
+        <label class="ctrl"><span data-tip="Index fingers only for clean single-note control, or all 5 fingertips for harp-like strums and chords.">Active fingers</span><select id="s-fingers"><option value="index">index fingers</option><option value="all">all fingertips</option></select></label>
+        <label class="ctrl"><span data-tip="Minimum wait (ms) before the same finger can re-pluck the same string. Lower = faster tremolos; higher = fewer accidental double-plucks.">Pluck cooldown</span><span class="ctrl-r"><input id="pl-cooldown" type="range" min="40" max="400" step="10"><span class="val" id="v-pl-cooldown"></span></span></label>
+      </div>
+      <div class="sec" id="pl-curl-sec">
+        <div class="sec-head"><span>Bend &amp; Depth Control</span><span class="pill-badge" id="curl-live-badge">idle</span></div>
+        <label class="ctrl"><span data-tip="Virtual depth gate (0%–85%). At 0%, straight/open fingers always pluck on crossing. Raise it so open hands float silently over strings and only bent fingers engage. Shown as the white tick on the meters below.">Min bend</span><span class="ctrl-r"><input id="pl-curlthresh" type="range" min="0" max="0.85" step="0.01"><span class="val" id="v-pl-curlthresh"></span></span></label>
+        <label class="ctrl"><span data-tip="Maps how much your finger is bent to pluck loudness and brightness: a slight bend above Min bend gives a soft pluck; a deeper bend gives a strong pluck.">Bend → strength</span><input id="pl-bendstr" type="checkbox"></label>
+        <label class="ctrl"><span data-tip="How close (in pixels) a fingertip must be to a string to trigger an in-place curl pluck (used in Curl and Cross + curl modes).">String reach</span><span class="ctrl-r"><input id="pl-curlreach" type="range" min="16" max="120" step="2"><span class="val" id="v-pl-curlreach"></span></span></label>
+        <div class="hint-box" style="margin-top:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <span id="curl-lbl-txt" title="Real-time index finger bend for each tracked hand (white tick = Min bend threshold)"><b>Live bend</b> (Hand 1 / Hand 2)</span>
+            <span id="curl-val-txt" style="font-variant-numeric:tabular-nums;">0% / 0%</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <div class="meter-track"><i class="meter-fill" id="curl-meter-0"></i><i class="meter-thresh" id="curl-thresh-0"></i></div>
+            <div class="meter-track"><i class="meter-fill" id="curl-meter-1"></i><i class="meter-thresh" id="curl-thresh-1"></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="sec" id="pl-cross-sec">
+        <div class="sec-head"><span>Crossing &amp; Pad Speed</span></div>
+        <label class="ctrl"><span data-tip="Minimum fingertip speed (hand-sizes/sec) required to pluck when crossing a string. Lower to 0.0 to allow slow, deliberate crossings.">Min swipe speed</span><span class="ctrl-r"><input id="pl-minspeed" type="range" min="0" max="6" step="0.1"><span class="val" id="v-pl-minspeed"></span></span></label>
+        <label class="ctrl"><span data-tip="Minimum fingertip speed required to strike a drum/bell pad when entering its rim.">Pad poke speed</span><span class="ctrl-r"><input id="pl-padspeed" type="range" min="0.4" max="4" step="0.1"><span class="val" id="v-pl-padspeed"></span></span></label>
+      </div>
+      <div class="sec">
+        <div class="sec-head"><span>Gestures</span></div>
+        <label class="ctrl"><span data-tip="How long to hold a one-hand pinch on a string or pad in Play Mode before grabbing it to move or bend pitch.">Pinch hold to grab</span><span class="ctrl-r"><input id="pl-pinchhold" type="range" min="0.25" max="1.5" step="0.05"><span class="val" id="v-pl-pinchhold"></span></span></label>
+        <label class="ctrl"><span data-tip="When enabled, clapping both palms together launches a bouncing ball that plays every string and pad it hits.">Clap throws balls</span><input id="pl-clap" type="checkbox"></label>
+        <div class="btns"><button class="ghost" id="reset-play">Reset interaction defaults</button></div>
+      </div>
+    </section>
+
+    <!-- ── TAB: STRINGS (Karplus-Strong Physical Model) ── -->
+    <section class="tab-pane" id="tab-strings" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head"><span>Karplus–Strong String</span><button class="accent" id="test-string" style="padding:2px 8px;font-size:11px;">Pluck test</button></div>
+        <p class="sec-note">Waveguide plucked string with comb-filtered noise excitation, loop damping, and fractional allpass tuning.</p>
+        <label class="ctrl"><span>Pitch from</span><select id="s-pitchFrom"><option value="height">height (length: oct)</option><option value="length">length (height: oct)</option></select></label>
+        <label class="ctrl"><span>Sustain (T60)</span><span class="ctrl-r"><input id="s-sustain" type="range" min="0.6" max="8" step="0.1"><span class="val" id="v-sustain"></span></span></label>
+        <label class="ctrl"><span>Damping bias</span><span class="ctrl-r"><input id="pm-str-damp" type="range" min="-0.25" max="0.25" step="0.01"><span class="val" id="v-str-damp"></span></span></label>
+        <label class="ctrl"><span>Angle → tone</span><span class="ctrl-r"><input id="pm-str-angle" type="range" min="0" max="1" step="0.02"><span class="val" id="v-str-angle"></span></span></label>
+        <label class="ctrl"><span>Pick brightness</span><span class="ctrl-r"><input id="pm-str-bright" type="range" min="0.1" max="1" step="0.02"><span class="val" id="v-str-bright"></span></span></label>
+        <label class="ctrl"><span>Pick pos comb</span><span class="ctrl-r"><input id="pm-str-comb" type="range" min="0" max="1" step="0.02"><span class="val" id="v-str-comb"></span></span></label>
+        <label class="ctrl"><span>Body resonance</span><span class="ctrl-r"><input id="pm-str-body" type="range" min="0" max="1" step="0.02"><span class="val" id="v-str-body"></span></span></label>
+        <label class="ctrl"><span>String level</span><span class="ctrl-r"><input id="pm-str-gain" type="range" min="0" max="1.5" step="0.02"><span class="val" id="v-str-gain"></span></span></label>
+        <div class="btns"><button class="ghost" id="reset-string">Reset string defaults</button></div>
+      </div>
+      <div class="hint-box">
+        <b>Geometry</b>: height → note on scale, length → octave, angle → steel (level) to nylon (upright), horizontal → stereo pan, pluck spot → harmonic comb.
+      </div>
+    </section>
+
+    <!-- ── TAB: PADS (Modal Synthesis Physical Model) ── -->
+    <section class="tab-pane" id="tab-pads" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head"><span>Modal Struck Pad</span><button class="accent" id="test-pad" style="padding:2px 8px;font-size:11px;">Strike test</button></div>
+        <p class="sec-note">Resonant modal bank excited by a bandpass mallet impulse. Each mode rings and decays independently.</p>
+        <label class="ctrl"><span>Material</span>
+          <select id="pm-pad-mat">
+            <option value="auto">auto (by height)</option>
+            <option value="glass">glass</option>
+            <option value="bell">bell</option>
+            <option value="vibes">vibes</option>
+            <option value="marimba">marimba</option>
+            <option value="drum">drum</option>
+          </select>
+        </label>
+        <label class="ctrl"><span>Ring decay</span><span class="ctrl-r"><input id="pm-pad-ring" type="range" min="0.2" max="3" step="0.05"><span class="val" id="v-pad-ring"></span></span></label>
+        <label class="ctrl"><span>Mallet hardness</span><span class="ctrl-r"><input id="pm-pad-mallet" type="range" min="0" max="1" step="0.02"><span class="val" id="v-pad-mallet"></span></span></label>
+        <label class="ctrl"><span>Mode spread</span><span class="ctrl-r"><input id="pm-pad-spread" type="range" min="0.7" max="1.4" step="0.01"><span class="val" id="v-pad-spread"></span></span></label>
+        <label class="ctrl"><span>High damping</span><span class="ctrl-r"><input id="pm-pad-hdamp" type="range" min="0.2" max="1.5" step="0.02"><span class="val" id="v-pad-hdamp"></span></span></label>
+        <label class="ctrl"><span>Pitch drop</span><span class="ctrl-r"><input id="pm-pad-drop" type="range" min="0" max="0.25" step="0.005"><span class="val" id="v-pad-drop"></span></span></label>
+        <label class="ctrl"><span>Edge ring</span><span class="ctrl-r"><input id="pm-pad-edge" type="range" min="0" max="1" step="0.02"><span class="val" id="v-pad-edge"></span></span></label>
+        <label class="ctrl"><span>Pad level</span><span class="ctrl-r"><input id="pm-pad-gain" type="range" min="0" max="1.5" step="0.02"><span class="val" id="v-pad-gain"></span></span></label>
+        <div class="btns"><button class="ghost" id="reset-pad">Reset pad defaults</button></div>
+      </div>
+      <div class="hint-box">
+        <b>Geometry</b>: size → note (larger is lower), height → material (glass, bell, vibes, marimba, drum from top to bottom), hit spot → centre is pure, rim is ringing.
+      </div>
+    </section>
+
+    <!-- ── TAB: BALLS (Bouncing Exciters & Clap Synth) ── -->
+    <section class="tab-pane" id="tab-balls" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head"><span>Bouncing Balls &amp; Clap</span><button class="accent" id="test-ball" style="padding:2px 8px;font-size:11px;">Throw ball</button></div>
+        <p class="sec-note">Clap (or press Space) to launch kinetic exciters that bounce off walls, pluck strings, and strike pads.</p>
+        <label class="ctrl"><span>Gravity</span><span class="ctrl-r"><input id="pm-ball-grav" type="range" min="0" max="800" step="10"><span class="val" id="v-ball-grav"></span></span></label>
+        <label class="ctrl"><span>Bounciness</span><span class="ctrl-r"><input id="pm-ball-bounce" type="range" min="0.4" max="0.99" step="0.01"><span class="val" id="v-ball-bounce"></span></span></label>
+        <label class="ctrl"><span>Launch speed</span><span class="ctrl-r"><input id="pm-ball-speed" type="range" min="0.4" max="1.8" step="0.05"><span class="val" id="v-ball-speed"></span></span></label>
+        <label class="ctrl"><span>Lifetime</span><span class="ctrl-r"><input id="pm-ball-life" type="range" min="2" max="20" step="0.5"><span class="val" id="v-ball-life"></span></span></label>
+        <label class="ctrl"><span>Clap tone</span><span class="ctrl-r"><input id="pm-ball-clapfreq" type="range" min="400" max="4000" step="50"><span class="val" id="v-ball-clapfreq"></span></span></label>
+        <label class="ctrl"><span>Clap level</span><span class="ctrl-r"><input id="pm-ball-clapgain" type="range" min="0" max="1.5" step="0.05"><span class="val" id="v-ball-clapgain"></span></span></label>
+        <div class="btns"><button class="ghost" id="reset-ball">Reset ball defaults</button></div>
+      </div>
+      <div class="hint-box">
+        <b>Tip</b>: set Gravity to 0 and Bounciness near 0.99 for an endless ambient pinball sequencer.
+      </div>
+    </section>
+
+    <!-- ── TAB: VOCAL (Physical Modeling Vocal Tract Synth) ── -->
+    <section class="tab-pane" id="tab-vocal" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head">
+          <span>Vocal Tract Synth</span>
+          <span style="display:flex;gap:5px;align-items:center;">
+            <button class="accent" id="voc-sing" style="padding:2px 8px;font-size:11px;" title="Hold to sing (or hold V key)">Hold to sing</button>
+          </span>
+        </div>
+        <p class="sec-note">Glottal pulse + aspiration noise through a 4-formant vocal tract with nasal coupling and creature-scale tract length.</p>
+        <label class="ctrl"><span>Drone / Latch on</span><input id="pm-voc-on" type="checkbox"></label>
+        <label class="ctrl"><span>Preset</span>
+          <select id="voc-preset">
+            <option value="alto">Human Alto</option>
+            <option value="choir">Choir Pad</option>
+            <option value="whisper">Breathy Whisper</option>
+            <option value="throat">Throat Sing</option>
+            <option value="chimera">Giant Chimera</option>
+            <option value="siren">Siren / Bird</option>
+          </select>
+        </label>
+        <div class="vowel-pad" id="vocal-pad" title="Drag to morph Tongue (F2) & Jaw (F1) and audition">
+          <span class="vowel-lbl" style="left:14%;top:18%;">i (ee)</span>
+          <span class="vowel-lbl" style="left:86%;top:18%;">u (oo)</span>
+          <span class="vowel-lbl" style="left:20%;top:55%;">e (eh)</span>
+          <span class="vowel-lbl" style="left:80%;top:58%;">o (oh)</span>
+          <span class="vowel-lbl" style="left:50%;top:86%;">a (ah)</span>
+          <div class="vowel-dot" id="vocal-dot" style="left:50%;top:50%;"></div>
+        </div>
+        <label class="ctrl"><span>Pitch source</span>
+          <select id="pm-voc-pitchMode">
+            <option value="fixed">Scale note (fixed)</option>
+            <option value="string">Follow last string</option>
+            <option value="hand">Follow hand height</option>
+            <option value="mouth">Mouth opens voice</option>
+          </select>
+        </label>
+        <label class="ctrl"><span>Pitch degree</span><span class="ctrl-r"><input id="pm-voc-degree" type="range" min="-7" max="14" step="1"><span class="val" id="v-voc-degree"></span></span></label>
+        <label class="ctrl"><span>Tract length</span><span class="ctrl-r"><input id="pm-voc-tract" type="range" min="0.6" max="1.6" step="0.02"><span class="val" id="v-voc-tract"></span></span></label>
+        <label class="ctrl"><span>Tenseness</span><span class="ctrl-r"><input id="pm-voc-tense" type="range" min="0" max="1" step="0.02"><span class="val" id="v-voc-tense"></span></span></label>
+        <label class="ctrl"><span>Breathiness</span><span class="ctrl-r"><input id="pm-voc-breath" type="range" min="0" max="1" step="0.02"><span class="val" id="v-voc-breath"></span></span></label>
+        <label class="ctrl"><span>Subharmonic</span><span class="ctrl-r"><input id="pm-voc-sub" type="range" min="0" max="1" step="0.02"><span class="val" id="v-voc-sub"></span></span></label>
+        <label class="ctrl"><span>Nasal cavity</span><span class="ctrl-r"><input id="pm-voc-nasal" type="range" min="0" max="1" step="0.02"><span class="val" id="v-voc-nasal"></span></span></label>
+        <label class="ctrl"><span>Formant Q</span><span class="ctrl-r"><input id="pm-voc-q" type="range" min="0.5" max="2.2" step="0.05"><span class="val" id="v-voc-q"></span></span></label>
+        <label class="ctrl"><span>Vibrato</span><span class="ctrl-r"><input id="pm-voc-vib" type="range" min="0" max="1" step="0.02"><span class="val" id="v-voc-vib"></span></span></label>
+        <label class="ctrl"><span>Vocal level</span><span class="ctrl-r"><input id="pm-voc-gain" type="range" min="0" max="1.5" step="0.02"><span class="val" id="v-voc-gain"></span></span></label>
+        <div class="btns"><button class="ghost" id="reset-vocal">Reset vocal defaults</button></div>
+      </div>
+      <div class="hint-box">
+        <b>Play &amp; Mod</b>: drag the vowel pad, hold <b>V</b>, latch <b>Drone</b>, or route face/hand signals to Vocal targets in the <b>Maps</b> tab.
+      </div>
+    </section>
+
+    <!-- ── TAB: MAPS (Modulation Matrix) ── -->
+    <section class="tab-pane" id="tab-maps" role="tabpanel">
+      <div class="sec">
+        <div class="sec-head"><span>Modulation Maps</span><span class="pill-badge" id="maps-live-badge">idle</span></div>
+        <p class="sec-note">Route live face and hand signals to any sound or physics parameter. Depth can be negative to invert.</p>
+        <div id="mod-rows"></div>
+        <div class="btns">
+          <button class="accent" id="mod-add" style="flex:1;">+ Add map</button>
+          <button class="ghost" id="mod-reset">Reset defaults</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TAB: MIDI ── -->
+    <section class="tab-pane" id="tab-midi" role="tabpanel">
+      <div class="sec" id="midi">
+        <div class="sec-head"><span>Web MIDI I/O</span></div>
+        <div class="btns" style="margin-top:0;margin-bottom:8px;"><button id="m-enable" class="accent" style="flex:1;">Enable MIDI</button><button id="m-edit">Edit map…</button></div>
+        <label class="ctrl"><span>In</span><select id="m-in"></select></label>
+        <label class="ctrl"><span>In channel</span><select id="m-inch"></select></label>
+        <label class="ctrl"><span>Out</span><select id="m-out"></select></label>
+        <label class="ctrl"><span>Strings out ch</span><select id="m-outch"></select></label>
+        <label class="ctrl"><span>Pads out ch</span><select id="m-padch"></select></label>
+        <label class="ctrl"><span>Play sound here</span><input id="m-local" type="checkbox"></label>
+        <label class="ctrl"><span>Send notes out</span><input id="m-send" type="checkbox"></label>
+        <label class="ctrl"><span>Send face as CC</span><input id="m-face" type="checkbox"></label>
+        <div class="mon" id="m-mon">MIDI is off</div>
+        <div class="mon warn" id="m-warn"></div>
+      </div>
+    </section>
+
+  </div>
+  <div class="panel-foot">
+    <button id="b-edit">Edit</button>
+    <button id="b-undo">Undo</button>
+    <button id="b-clear">Clear</button>
+    <button id="b-seed">Example</button>
+    <button id="b-help">Help</button>
+  </div>
+</aside>
+
+<div id="mapper" hidden><div class="sheet">
+  <h2>MIDI map</h2>
+  <p>Each row turns notes or a controller (CC) into something the instrument does. Notes use the first row that matches; a controller drives every row with its number. <b>Learn</b>, then play a key or move a control, to fill a row. For notes the two numbers are the range of notes; for a CC they are the range it is scaled to.</p>
+  <div class="btns"><select id="map-preset"></select><button id="map-load">Load preset</button><button id="map-add">Add row</button></div>
+  <table><thead><tr><th>From</th><th>Ch</th><th>CC #</th><th>Does</th><th>Min / low</th><th>Max / high</th><th></th></tr></thead><tbody id="map-rows"></tbody></table>
+  <details><summary>As JSON (copy, edit, paste back)</summary>
+    <textarea id="map-json" rows="8" spellcheck="false"></textarea>
+    <div class="btns"><button id="map-apply">Use this JSON</button><button id="map-copy">Copy</button><span id="map-err"></span></div>
+  </details>
+  <p class="small"><b>ForgeRing</b> (github.com/languel/forgering): in Ring Studio set the MIDI output to a virtual port (macOS: Audio MIDI Setup › Window › Show MIDI Studio › IAC Driver › “Device is online”), channel 1, and here choose that port as In and load the ForgeRing preset: X (CC 20) strums, Y (CC 21) brightens, Z (CC 22) aims, a gesture (CC 24) throws a ball, heart rate (CC 23) adds vibrato, gesture notes 60–75 hit the pads. To play another synth instead, untick “Play sound here”, tick “Send notes out”, and choose its port as Out.</p>
+  <div class="btns"><button class="primary" id="map-close">Done</button></div>
+</div></div>
+
+<div id="help">
+  <b>Play</b>: swipe to pluck · poke/click pad to hit · click string to pluck · <b>one-hand pinch (~0.75s)</b> on an end or string → bend/move while playing · <b>two-hand pinch (2s)</b> → new string &amp; Edit mode (solos it).<br>
+  <b>Mouse</b>: drag empty space → new string (shift-drag → pad) · drag endpoint → tune/move · click string/pad → play · <b>E / Esc</b> toggles Edit mode · H hides this.
+</div>
+
+<script type="module">
+// ─── setup ──────────────────────────────────────────────────────────────────────────────────────────────
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
+const MODELS = {
+  hands: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+  face: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+  pose: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+};
+const $ = id => document.getElementById(id);
+const cv = $('c'), g = cv.getContext('2d'), video = $('v');
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+const remap = (v, a, b) => clamp((v - a) / (b - a));
+const store = {                                     // per-viewer conveniences only; the page works without it
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+// ─── tuning ─────────────────────────────────────────────────────────────────────────────────────────────
+const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const SCALES = {
+  'major pentatonic': [0, 2, 4, 7, 9], 'minor pentatonic': [0, 3, 5, 7, 10], 'major': [0, 2, 4, 5, 7, 9, 11],
+  'natural minor': [0, 2, 3, 5, 7, 8, 10], 'dorian': [0, 2, 3, 5, 7, 9, 10], 'mixolydian': [0, 2, 4, 5, 7, 9, 10],
+  'harmonic minor': [0, 2, 3, 5, 7, 8, 11], 'hirajoshi': [0, 2, 3, 7, 8], 'in-sen': [0, 1, 5, 7, 10],
+  'whole tone': [0, 2, 4, 6, 8, 10], 'chromatic': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+};
+const DEFAULT_STR = { dampBias: 0, angleTone: 1, bright: 0.75, comb: 1, body: 0.25, gain: 1 };
+const DEFAULT_PAD = { matMode: 'auto', ring: 1, mallet: 0.55, spread: 1, hdamp: 0.6, drop: 0.08, edge: 1, gain: 1 };
+const DEFAULT_BALL = { gravity: 320, bounce: 0.86, speed: 1, life: 9, clapFreq: 1400, clapGain: 1 };
+const DEFAULT_PLAY = { pluckMode: 'cross', activeHands: 'both', minSpeed: 1.8, padSpeed: 1.4, cooldown: 160, curlThresh: 0, bendStrength: false, curlReach: 56, pinchHold: 0.75, clapEnabled: true };
+const DEFAULT_VOC = { on: false, pitchMode: 'fixed', degree: 0, x: 0.5, y: 0.65, tract: 1.0, tense: 0.55, breath: 0.16, sub: 0.08, nasal: 0.15, q: 1.0, vib: 0.28, gain: 0.85 };
+const VOCAL_PRESETS = {
+  alto:    { x: 0.48, y: 0.68, tract: 0.96, tense: 0.52, breath: 0.15, sub: 0.05, nasal: 0.12, q: 1.0,  vib: 0.32, gain: 0.85 },
+  choir:   { x: 0.72, y: 0.45, tract: 1.02, tense: 0.32, breath: 0.24, sub: 0.10, nasal: 0.22, q: 1.35, vib: 0.42, gain: 0.90 },
+  whisper: { x: 0.35, y: 0.55, tract: 0.98, tense: 0.12, breath: 0.88, sub: 0.00, nasal: 0.18, q: 1.15, vib: 0.10, gain: 1.05 },
+  throat:  { x: 0.22, y: 0.48, tract: 1.12, tense: 0.92, breath: 0.08, sub: 0.65, nasal: 0.30, q: 1.95, vib: 0.12, gain: 0.85 },
+  chimera: { x: 0.68, y: 0.82, tract: 1.48, tense: 0.85, breath: 0.28, sub: 0.82, nasal: 0.25, q: 1.25, vib: 0.22, gain: 0.95 },
+  siren:   { x: 0.18, y: 0.22, tract: 0.64, tense: 0.40, breath: 0.22, sub: 0.00, nasal: 0.10, q: 1.65, vib: 0.55, gain: 0.80 },
+};
+const DEFAULT_MAPS = () => [
+  { on: true, src: 'jaw', dst: 'brightness', amt: 1.0 },
+  { on: true, src: 'brow', dst: 'reverb', amt: 0.8 },
+  { on: true, src: 'smile', dst: 'vibrato', amt: 1.0 },
+  { on: true, src: 'eyes', dst: 'hold', amt: 1.0 },
+];
+const MOD_SOURCES = [
+  ['jaw', 'Mouth (jaw)'],
+  ['brow', 'Brows raised'],
+  ['smile', 'Smile'],
+  ['eyes', 'Eyes closed'],
+  ['tilt', 'Head tilt'],
+  ['spread', 'Hand spread'],
+  ['height', 'Hand height'],
+  ['speed', 'Hand speed'],
+];
+const MOD_TARGETS = [
+  ['brightness', 'Filter brightness'],
+  ['reverb', 'Reverb send'],
+  ['vibrato', 'Vibrato depth'],
+  ['hold', 'Hold sustain'],
+  ['strDamp', 'String damping'],
+  ['strSustain', 'String sustain'],
+  ['padRing', 'Pad ring'],
+  ['padMallet', 'Pad mallet'],
+  ['ballGrav', 'Ball gravity'],
+  ['vocVol', 'Vocal volume'],
+  ['vocPitch', 'Vocal pitch'],
+  ['vocJaw', 'Vocal jaw (F1)'],
+  ['vocTongue', 'Vocal tongue (F2)'],
+  ['vocBreath', 'Vocal breath'],
+  ['vocTense', 'Vocal tenseness'],
+  ['vocTract', 'Vocal tract size'],
+];
+const _savedS = store.get('hand-strings-settings') || {};
+const S = Object.assign({
+  root: 2, scale: 'minor pentatonic', octave: 3, pitchFrom: 'height', sustain: 3.5, reverb: 0.3,
+  fingers: 'index', mirror: 0.85, skeleton: 'hands', face: true
+}, _savedS, {
+  str: Object.assign({}, DEFAULT_STR, _savedS.str || {}),
+  pad: Object.assign({}, DEFAULT_PAD, _savedS.pad || {}),
+  ball: Object.assign({}, DEFAULT_BALL, _savedS.ball || {}),
+  play: Object.assign({}, DEFAULT_PLAY, _savedS.play || {}),
+  voc: Object.assign({}, DEFAULT_VOC, _savedS.voc || {}),
+  maps: Array.isArray(_savedS.maps) ? _savedS.maps.map(m => ({ on: m.on !== false, src: m.src || 'jaw', dst: m.dst || 'brightness', amt: Number.isFinite(+m.amt) ? +m.amt : 1 })) : DEFAULT_MAPS(),
+});
+const mtof = m => 440 * 2 ** ((m - 69) / 12);
+const noteName = m => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+function degreeToMidi(deg, oct) {                   // the deg-th note of the scale, counted up from the root in octave oct
+  const sc = SCALES[S.scale], n = sc.length;
+  return 12 * (oct + 1 + Math.floor(deg / n)) + S.root + sc[((deg % n) + n) % n];
+}
+
+let W = innerWidth || 1280, H = innerHeight || 720;
+const strings = [], pads = [];
+let nextId = 1;
+const MATS = ['glass', 'bell', 'vibes', 'marimba', 'drum'];
+const MATERIAL = {                                  // mode frequency ratios and how long the lowest one rings (s)
+  glass: { modes: [1, 2.32, 4.25, 6.63, 9.38], ring: 3.2 },
+  bell: { modes: [0.5, 1, 1.183, 1.506, 2, 2.514, 2.662, 3.011], ring: 4.5 },
+  vibes: { modes: [1, 2.756, 5.404, 8.933], ring: 2.6 },
+  marimba: { modes: [1, 3.93, 9.97], ring: 1.0 },
+  drum: { modes: [1, 1.594, 2.136, 2.296, 2.653, 2.918], ring: 0.55, drop: true }
+};
+
+function tuneString(s) {
+  const mx = (s.a.x + s.b.x) / 2, my = (s.a.y + s.b.y) / 2, L = dist(s.a, s.b) / Math.hypot(W, H);
+  const n = SCALES[S.scale].length, span = 2 * n + 1;       // two octaves of the scale, and the root on top
+  const h = clamp(1 - my / H, 0, 0.999), l = clamp((L - 0.06) / 0.5, 0, 0.999);
+  let deg, oct;
+  if (S.pitchFrom === 'height') { deg = Math.floor(h * span); oct = L < 0.15 ? 1 : L > 0.42 ? -1 : 0; }
+  else { deg = Math.floor((1 - l) * span); oct = h > 0.67 ? 1 : h < 0.33 ? -1 : 0; }
+  const old = s.midi;
+  s.midi = degreeToMidi(deg + oct * n, S.octave);
+  const upright = Math.abs(Math.sin(Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x)));   // 0 level, 1 upright
+  s.damp = 0.06 + 0.42 * upright * S.str.angleTone; // level: bright steel; upright: dark nylon
+  s.pan = clamp(mx / W * 2 - 1, -1, 1) * 0.8;
+  return old !== undefined && old !== s.midi;
+}
+function tunePad(p) {
+  const n = SCALES[S.scale].length, span = 2 * n;
+  const r = clamp((p.r / Math.min(W, H) - 0.04) / 0.28, 0, 0.999);
+  const old = p.midi, oldMat = p.mat;
+  p.midi = degreeToMidi(Math.floor((1 - r) * span), S.octave - 1);    // bigger is lower
+  p.mat = S.pad.matMode === 'auto' ? MATS[Math.floor(clamp(p.y / H, 0, 0.999) * MATS.length)] : S.pad.matMode;
+  p.pan = clamp(p.x / W * 2 - 1, -1, 1) * 0.8;
+  return old !== undefined && (old !== p.midi || oldMat !== p.mat);
+}
+const tuneAll = () => { strings.forEach(tuneString); pads.forEach(tunePad); };
+
+// ─── sound ──────────────────────────────────────────────────────────────────────────────────────────────
+let ac, bus, wah, send, lfoDepth, masterComp;
+function initAudio() {
+  if (ac) return ac.resume();
+  ac = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+  bus = new GainNode(ac);                           // every voice comes here
+  wah = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 18000, Q: 0.7 });   // the mouth opens it
+  const master = new GainNode(ac, { gain: 0.9 });
+  const comp = new DynamicsCompressorNode(ac, { threshold: -16, ratio: 4, attack: 0.003, release: 0.25 });
+  masterComp = comp;
+  const hp = new BiquadFilterNode(ac, { type: 'highpass', frequency: 30 });
+  send = new GainNode(ac, { gain: S.reverb });
+  const verb = new ConvolverNode(ac, { buffer: impulse(3) });
+  bus.connect(wah).connect(master);
+  wah.connect(send).connect(verb).connect(master);
+  master.connect(hp).connect(comp).connect(ac.destination);
+  const lfo = new OscillatorNode(ac, { frequency: 5.3 });                          // the smile's vibrato
+  lfoDepth = new GainNode(ac, { gain: 0 });
+  lfo.connect(lfoDepth); lfo.start();
+  initVocal();
+  if (window.__onAudioReady) window.__onAudioReady(ac, comp);
+  return ac.resume();
+}
+
+// ─── physical modeling vocal tract synth ────────────────────────────────────────────────────────────────
+// Rosenberg-inspired glottal source (soft/pressed morph + subharmonic fry + aspiration noise) ->
+// 4-formant parallel vocal tract resonator + nasal cavity, scaled by tract length.
+let voc = null, vocGate = false, lastStringMidi = null;
+const VOWEL_CORNERS = {
+  tl: [280, 2280, 3000, 3500],  // /i/ (front, closed)
+  tr: [310,  820, 2250, 3300],  // /u/ (back, closed)
+  bl: [720, 1750, 2550, 3500],  // /ae/ (front, open)
+  br: [750, 1100, 2450, 3400],  // /a/ (back, open)
+};
+function glottalWave(ac, rolloff) {
+  const N = 48, re = new Float32Array(N), im = new Float32Array(N);
+  for (let k = 1; k < N; k++) im[k] = 1 / (k ** rolloff);
+  return ac.createPeriodicWave(re, im);
+}
+function initVocal() {
+  if (!ac || voc) return;
+  const softOsc = new OscillatorNode(ac, { frequency: 220 });
+  softOsc.setPeriodicWave(glottalWave(ac, 2.25));
+  const brightOsc = new OscillatorNode(ac, { frequency: 220 });
+  brightOsc.setPeriodicWave(glottalWave(ac, 1.12));
+  const subOsc = new OscillatorNode(ac, { type: 'triangle', frequency: 110 });
+  const softG = new GainNode(ac, { gain: 0.5 });
+  const brightG = new GainNode(ac, { gain: 0.5 });
+  const subG = new GainNode(ac, { gain: 0.08 });
+
+  // Continuous aspiration noise buffer (passes through formants!)
+  const nLen = ac.sampleRate * 2, nBuf = ac.createBuffer(1, nLen, ac.sampleRate), nd = nBuf.getChannelData(0);
+  for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
+  const noiseSrc = new AudioBufferSourceNode(ac, { buffer: nBuf, loop: true });
+  const noiseBp = new BiquadFilterNode(ac, { type: 'bandpass', frequency: 2200, Q: 0.7 });
+  const breathG = new GainNode(ac, { gain: 0.15 });
+
+  const excite = new GainNode(ac, { gain: 1 });
+  softOsc.connect(softG).connect(excite);
+  brightOsc.connect(brightG).connect(excite);
+  subOsc.connect(subG).connect(excite);
+  noiseSrc.connect(noiseBp).connect(breathG).connect(excite);
+
+  // 4-formant parallel vocal tract resonator
+  const fGains = [1.0, 0.72, 0.34, 0.18], fBaseQ = [7, 10, 13, 15];
+  const formants = fGains.map((gVal, idx) => {
+    const bp = new BiquadFilterNode(ac, { type: 'bandpass', frequency: 500 + idx * 700, Q: fBaseQ[idx] });
+    const gn = new GainNode(ac, { gain: gVal });
+    excite.connect(bp).connect(gn);
+    return { bp, gn, baseQ: fBaseQ[idx] };
+  });
+
+  // Nasal cavity resonance
+  const nasalBp = new BiquadFilterNode(ac, { type: 'bandpass', frequency: 270, Q: 6 });
+  const nasalG = new GainNode(ac, { gain: 0.15 });
+  excite.connect(nasalBp).connect(nasalG);
+
+  const tractSum = new GainNode(ac, { gain: 0.9 });
+  formants.forEach(f => f.gn.connect(tractSum));
+  nasalG.connect(tractSum);
+  const amp = new GainNode(ac, { gain: 0 });
+  tractSum.connect(amp).connect(bus);
+
+  // Internal vocal vibrato LFO + global LFO
+  const vLfo = new OscillatorNode(ac, { frequency: 5.6 });
+  const vLfoG = new GainNode(ac, { gain: 10 });
+  vLfo.connect(vLfoG);
+  for (const o of [softOsc, brightOsc, subOsc]) { vLfoG.connect(o.detune); lfoDepth.connect(o.detune); }
+  softOsc.start(); brightOsc.start(); subOsc.start(); noiseSrc.start(); vLfo.start();
+  voc = { softOsc, brightOsc, subOsc, softG, brightG, subG, breathG, formants, nasalBp, nasalG, amp, vLfoG };
+}
+function stepVocal(now) {
+  const x = clamp(S.voc.x + MOD.vocTongue, 0, 1);
+  const y = clamp(S.voc.y + MOD.vocJaw, 0, 1);
+  const tract = clamp(S.voc.tract + MOD.vocTract, 0.5, 2.0);
+  const tense = clamp(S.voc.tense + MOD.vocTense, 0, 1);
+  const breath = clamp(S.voc.breath + MOD.vocBreath, 0, 1);
+
+  let baseMidi = degreeToMidi(S.voc.degree, S.octave);
+  if (S.voc.pitchMode === 'string' && lastStringMidi != null) baseMidi = lastStringMidi;
+  else if (S.voc.pitchMode === 'hand' && (hands[0].present || hands[1].present)) {
+    const scLen = SCALES[S.scale].length;
+    baseMidi = degreeToMidi(Math.floor(signals.height * scLen * 2), S.octave);
+  }
+  const midi = clamp(baseMidi + MOD.vocPitch * 12, 24, 96);
+  const f0 = mtof(midi);
+
+  let targetAmp = 0;
+  if (vocGate || S.voc.on) targetAmp = 1;
+  else if (S.voc.pitchMode === 'mouth') targetAmp = clamp(signals.jaw * 1.4, 0, 1);
+  if (MOD.vocVol > 0.01) targetAmp = clamp(Math.max(targetAmp, MOD.vocVol), 0, 1.2);
+  const singing = targetAmp > 0.02 && S.voc.gain > 0.01;
+
+  // Update 2D vowel pad cursor
+  const dot = $('vocal-dot');
+  if (dot) {
+    dot.style.left = (x * 100) + '%';
+    dot.style.top = (y * 100) + '%';
+    dot.classList.toggle('singing', singing);
+  }
+
+  if (!ac || !voc) return;
+  const t = ac.currentTime;
+  voc.softOsc.frequency.setTargetAtTime(f0, t, 0.03);
+  voc.brightOsc.frequency.setTargetAtTime(f0, t, 0.03);
+  voc.subOsc.frequency.setTargetAtTime(f0 * 0.5, t, 0.03);
+  voc.softG.gain.setTargetAtTime((1 - tense * 0.78) * 0.75, t, 0.04);
+  voc.brightG.gain.setTargetAtTime(tense * 0.9, t, 0.04);
+  voc.subG.gain.setTargetAtTime(S.voc.sub * 0.7, t, 0.04);
+  voc.breathG.gain.setTargetAtTime(breath * 1.4, t, 0.04);
+  voc.vLfoG.gain.setTargetAtTime(S.voc.vib * 34, t, 0.06);
+
+  // Bilinear vowel interpolation scaled by 1 / tract length
+  const { tl, tr, bl, br } = VOWEL_CORNERS;
+  for (let i = 0; i < 4; i++) {
+    const top = tl[i] + (tr[i] - tl[i]) * x;
+    const bot = bl[i] + (br[i] - bl[i]) * x;
+    const freq = clamp((top + (bot - top) * y) / tract, 90, 9500);
+    voc.formants[i].bp.frequency.setTargetAtTime(freq, t, 0.03);
+    voc.formants[i].bp.Q.setTargetAtTime(voc.formants[i].baseQ * S.voc.q, t, 0.04);
+  }
+  voc.nasalBp.frequency.setTargetAtTime(clamp(270 / tract, 120, 600), t, 0.04);
+  voc.nasalG.gain.setTargetAtTime(S.voc.nasal * 0.95, t, 0.04);
+  voc.amp.gain.setTargetAtTime(singing ? targetAmp * S.voc.gain * 0.38 : 0, t, singing ? 0.035 : 0.07);
+}
+function impulse(sec) {                             // a room: two channels of noise dying away
+  const len = Math.floor(ac.sampleRate * sec), b = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2 * (i < 400 ? i / 400 : 1);
+  }
+  return b;
+}
+
+const face = { present: false, jaw: 0, brow: 0, smile: 0, tilt: 0, closedSince: 0, hold: false, pts: null };
+const signals = { jaw: 0, brow: 0, smile: 0, eyes: 0, tilt: 0, spread: 0, height: 0, speed: 0 };
+const MOD = { bright: null, reverb: 0, vibrato: 0, hold: 0, strDamp: 0, strSustain: 0, padRing: 0, padMallet: 0, ballGrav: 0,
+  vocVol: 0, vocPitch: 0, vocJaw: 0, vocTongue: 0, vocBreath: 0, vocTense: 0, vocTract: 0 };
+
+function pluck(s, pos, vel, o = {}) {               // Karplus–Strong, computed ahead into a buffer (o.midi: another pitch; o.fromMidi)
+  if (editMode && !o.preview && s !== editFocus) return;
+  const midi = o.midi ?? s.midi;
+  lastStringMidi = midi;
+  const k = clamp(s.damp + S.str.dampBias + MIDI.tone + MOD.strDamp, 0.02, 0.5);
+  const T60 = clamp(S.sustain * (1 - 0.45 * k) * (1 + MOD.hold * 2) * (1 + MOD.strSustain), 0.3, 14);
+  s.hit = { t: performance.now(), vel, pos, T60 };
+  midiNote(midi, vel, Math.min(T60, 2.5), MIDI.outCh, o.fromMidi);
+  if (!ac || !MIDI.local) return;                   // MIDI only: the picture moves, the sound goes out
+  const sr = ac.sampleRate, f = mtof(midi), D = sr / f;
+  const M = Math.max(2, Math.floor(D - k - 0.1)), d = D - k - M, C = (1 - d) / (1 + d);   // integer line + allpass fraction: in tune
+  const gLoss = 10 ** (-3 / (T60 * f));             // loss per trip, so every note rings T60 seconds
+  const len = Math.ceil(Math.min(T60 * 1.05 + 0.1, 12) * sr);
+  const buf = ac.createBuffer(1, len, sr), out = buf.getChannelData(0), line = new Float32Array(M);
+  const ex = new Float32Array(M); let lp = 0; const bright = clamp((0.12 + 0.85 * vel) * S.str.bright, 0.04, 1);
+  for (let i = 0; i < M; i++) { lp += bright * (Math.random() * 2 - 1 - lp); ex[i] = lp; }         // softer pluck: darker noise
+  const P = Math.max(1, Math.round(clamp(pos, 0.04, 0.96) * M)), combAmt = S.str.comb; let mean = 0, peak = 1e-6;
+  for (let i = 0; i < M; i++) { line[i] = ex[i] - combAmt * ex[(i + P) % M]; mean += line[i] / M; } // where you pluck: a comb
+  for (let i = 0; i < M; i++) { line[i] -= mean; peak = Math.max(peak, Math.abs(line[i])); }
+  for (let i = 0; i < M; i++) line[i] /= peak;
+  let p = 0, prev = 0, x1 = 0, y1 = 0;
+  for (let i = 0; i < len; i++) {
+    const v = line[p]; out[i] = v;
+    const lo = (1 - k) * v + k * prev; prev = v;    // the averaging: high partials die first
+    const ap = C * lo + x1 - C * y1; x1 = lo; y1 = ap;
+    line[p] = gLoss * ap; p = (p + 1) % M;
+  }
+  const fade = Math.min(len, Math.floor(0.05 * sr));
+  for (let i = 0; i < fade; i++) out[len - 1 - i] *= i / fade;
+  const src = new AudioBufferSourceNode(ac, { buffer: buf });
+  const vGain = new GainNode(ac, { gain: 0.3 * S.str.gain * (0.25 + 0.75 * vel) });
+  const vPan = new StereoPannerNode(ac, { pan: s.pan });
+  lfoDepth.connect(src.detune);
+  let bodyNode = null;
+  if (S.str.body > 0.01) {
+    bodyNode = new BiquadFilterNode(ac, { type: 'peaking', frequency: 220, Q: 2.2, gain: S.str.body * 9 });
+    src.connect(bodyNode).connect(vGain).connect(vPan).connect(bus);
+  } else {
+    src.connect(vGain).connect(vPan).connect(bus);
+  }
+  src.onended = () => {
+    try { lfoDepth.disconnect(src.detune); } catch {}
+    try { src.disconnect(); bodyNode?.disconnect(); vGain.disconnect(); vPan.disconnect(); } catch {}
+  };
+  src.start();
+}
+function strike(p, r, vel, angle = Math.random() * 6.283, o = {}) {   // modal synthesis: a few sines, each dying at its own rate
+  if (editMode && !o.preview && p !== editFocus) return;
+  const m = MATERIAL[p.mat], midi = o.midi ?? p.midi;
+  const ringScale = clamp((S.sustain / 3.5) * S.pad.ring * (1 + MOD.hold * 1.5) * (1 + MOD.padRing), 0.15, 6);
+  const rEff = clamp(r * S.pad.edge, 0, 1);
+  p.hit = { t: performance.now(), vel, r: rEff, angle, T: m.ring * ringScale };
+  midiNote(midi, vel, Math.min(m.ring * ringScale, 2), MIDI.padCh, o.fromMidi);
+  if (!ac || !MIDI.local) return;
+  const f = mtof(midi), t = ac.currentTime + 0.005;
+  const out = new GainNode(ac, { gain: 0.2 * S.pad.gain * (0.3 + 0.7 * vel) });
+  out.connect(new StereoPannerNode(ac, { pan: p.pan })).connect(bus);
+  m.modes.forEach((ratio, k) => {
+    const ratioEff = k === 0 ? ratio : Math.max(0.25, 1 + (ratio - 1) * S.pad.spread);
+    const fk = f * ratioEff; if (fk > ac.sampleRate * 0.45) return;
+    const a = k === 0 ? 1 - 0.55 * rEff : (0.2 + 0.8 * rEff) * (0.4 + 0.6 * vel) / (k + 1) ** 0.5;   // centre: pure; edge: ringing
+    const T = Math.max(0.04, m.ring * ringScale / Math.max(0.25, ratioEff) ** S.pad.hdamp);
+    const osc = new OscillatorNode(ac, { frequency: fk }), gn = new GainNode(ac, { gain: 0 });
+    if (m.drop && S.pad.drop > 0.001) { osc.frequency.setValueAtTime(fk * (1 + S.pad.drop), t); osc.frequency.exponentialRampToValueAtTime(fk, t + 0.09); }
+    lfoDepth.connect(osc.detune);
+    gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(a, t + 0.002);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + T);
+    osc.connect(gn).connect(out);
+    osc.onended = () => { try { lfoDepth.disconnect(osc.detune); osc.disconnect(); gn.disconnect(); } catch {} };
+    osc.start(t); osc.stop(t + T + 0.05);
+  });
+  const mallet = clamp(S.pad.mallet + MOD.padMallet, 0, 1);
+  if (mallet > 0.01) {
+    const n = Math.floor(ac.sampleRate * 0.03), nb = ac.createBuffer(1, n, ac.sampleRate), nd = nb.getChannelData(0);
+    for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;                  // the stick: a click of noise
+    const ns = new AudioBufferSourceNode(ac, { buffer: nb });
+    ns.connect(new BiquadFilterNode(ac, { type: 'bandpass', frequency: Math.min(f * (1.2 + 5 * mallet), 10000), Q: 1 }))
+      .connect(new GainNode(ac, { gain: vel * (p.mat === 'drum' ? 1.4 : 0.6) * (0.1 + 1.6 * mallet) })).connect(out);
+    ns.start(t);
+  }
+}
+function applyModulation(now) {                     // evaluate dynamic modulation maps (face, hands, MIDI)
+  const faceOn = S.face && face.present;
+  face.hold = faceOn && face.closedSince > 0 && now - face.closedSince > 250;
+  signals.jaw = faceOn ? face.jaw : 0;
+  signals.brow = faceOn ? face.brow : 0;
+  signals.smile = faceOn ? face.smile : 0;
+  signals.eyes = face.hold ? 1 : 0;
+  signals.tilt = faceOn ? face.tilt : 0;
+  // Hand-derived signals
+  const [A, B] = hands;
+  if (A.present && B.present) {
+    signals.spread += 0.25 * (clamp(dist(palm(A), palm(B)) / (W * 0.7)) - signals.spread);
+  } else {
+    signals.spread *= 0.88;
+  }
+  const activeHands = hands.filter(h => h.present);
+  if (activeHands.length) {
+    const avgY = activeHands.reduce((a, h) => a + palm(h).y, 0) / activeHands.length;
+    signals.height += 0.25 * (clamp(1 - avgY / H) - signals.height);
+  } else {
+    signals.height *= 0.88;
+  }
+  signals.speed *= 0.86;
+
+  // Accumulate mapped destinations
+  let hasBrightMap = false, brightVal = 0, verbVal = 0, vibVal = 0, holdVal = 0;
+  let strDamp = 0, strSustain = 0, padRing = 0, padMallet = 0, ballGrav = 0;
+  let vocVol = 0, vocPitch = 0, vocJaw = 0, vocTongue = 0, vocBreath = 0, vocTense = 0, vocTract = 0;
+  for (const m of S.maps) {
+    if (!m.on) continue;
+    const raw = signals[m.src] || 0;
+    const contrib = raw * m.amt;
+    switch (m.dst) {
+      case 'brightness': hasBrightMap = true; brightVal += m.amt >= 0 ? contrib : (1 - raw) * Math.abs(m.amt); break;
+      case 'reverb': verbVal += contrib; break;
+      case 'vibrato': vibVal += contrib; break;
+      case 'hold': holdVal += contrib; break;
+      case 'strDamp': strDamp += contrib * 0.25; break;
+      case 'strSustain': strSustain += contrib * 0.8; break;
+      case 'padRing': padRing += contrib * 0.8; break;
+      case 'padMallet': padMallet += contrib * 0.6; break;
+      case 'ballGrav': ballGrav += contrib * 500; break;
+      case 'vocVol': vocVol += contrib; break;
+      case 'vocPitch': vocPitch += contrib; break;
+      case 'vocJaw': vocJaw += contrib * 0.9; break;
+      case 'vocTongue': vocTongue += contrib * 0.9; break;
+      case 'vocBreath': vocBreath += contrib * 0.8; break;
+      case 'vocTense': vocTense += contrib * 0.8; break;
+      case 'vocTract': vocTract += contrib * 0.6; break;
+    }
+  }
+  MOD.hold = clamp(holdVal, 0, 1.5);
+  MOD.strDamp = clamp(strDamp, -0.35, 0.35);
+  MOD.strSustain = clamp(strSustain, -0.7, 2);
+  MOD.padRing = clamp(padRing, -0.7, 2);
+  MOD.padMallet = clamp(padMallet, -0.8, 0.8);
+  MOD.ballGrav = clamp(ballGrav, -600, 600);
+  MOD.vocVol = clamp(vocVol, 0, 1.2);
+  MOD.vocPitch = clamp(vocPitch, -2, 2);
+  MOD.vocJaw = clamp(vocJaw, -1, 1);
+  MOD.vocTongue = clamp(vocTongue, -1, 1);
+  MOD.vocBreath = clamp(vocBreath, -1, 1);
+  MOD.vocTense = clamp(vocTense, -1, 1);
+  MOD.vocTract = clamp(vocTract, -0.8, 0.8);
+  stepVocal(now);
+
+  if (!ac) return;
+  const t = ac.currentTime;
+  const pick = (a, b) => a == null ? b : b == null ? a : Math.max(a, b);
+  const bright = pick(hasBrightMap && (faceOn || activeHands.length) ? clamp(brightVal) : null, MIDI.mods.bright);
+  const verb = pick(verbVal ? clamp(verbVal, -0.5, 1.2) : null, MIDI.mods.reverb);
+  const vib = pick(vibVal ? clamp(Math.abs(vibVal)) : null, MIDI.mods.vibrato);
+  wah.frequency.setTargetAtTime(bright == null ? 18000 : 1100 * 2 ** (bright * 4), t, 0.05);
+  wah.Q.setTargetAtTime(bright == null ? 0.7 : 3, t, 0.1);
+  send.gain.setTargetAtTime(clamp(S.reverb + (verb ?? 0) * 0.8, 0, 1.2), t, 0.1);
+  lfoDepth.gain.setTargetAtTime((vib ?? 0) * 40, t, 0.08);
+  if (faceOn && MIDI.faceOut) { midiCC(74, face.jaw); midiCC(91, face.brow); midiCC(1, face.smile); midiCC(64, face.hold ? 1 : 0); }
+}
+
+// ─── MIDI ───────────────────────────────────────────────────────────────────────────────────────────────
+// In: notes and controllers play strings and pads and move the sound, through a map you can edit.
+// Out: every pluck and hit as a note (strings and pads on their own channels), the face as controllers.
+// Two pages talk through a virtual port (macOS: Audio MIDI Setup › IAC Driver › Device is online).
+const TARGETS = {                                   // what a row of the map can do; note: for notes, cc: for controllers
+  'strings by pitch': { note: 1, help: 'the nearest string, sounding the note played' },
+  'strings in order': { note: 1, help: 'lowest note of the range → lowest string, and up' },
+  'pads in order': { note: 1, help: 'lowest note of the range → lowest pad, and up' },
+  'throw ball': { note: 1, cc: 1, help: 'a ball from the middle, the way “aim” points (a controller: when it rises past 64)' },
+  'pluck all': { note: 1, cc: 1, help: 'every string at once (a controller: rising past 64)' },
+  'hit all pads': { note: 1, cc: 1, help: 'every pad at once (a controller: rising past 64)' },
+  'strum strings': { cc: 1, help: 'sweep the value: plucks each string it passes, left to right' },
+  'brightness': { cc: 1, help: 'opens the filter, like opening your mouth (0..1)' },
+  'reverb': { cc: 1, help: 'more echo, like raising your brows (0..1)' },
+  'vibrato': { cc: 1, help: 'vibrato depth, like a smile (0..1)' },
+  'sustain': { cc: 1, help: 'how long strings ring, seconds (0.6..8)' },
+  'tone': { cc: 1, help: 'string damping added to every string: − brighter, + darker (−0.3..0.3)' },
+  'aim': { cc: 1, help: 'direction of thrown balls, degrees (−180 left, −90 up, 0 right)' },
+  'register': { cc: 1, help: 'the octave of the whole instrument (1..5)' },
+  'key': { cc: 1, help: 'the root of the scale, semitones above C (0..11)' }
+};
+const DEFAULT_RANGE = { sustain: [0.6, 8], tone: [-0.3, 0.3], aim: [-170, -10], register: [1, 5], key: [0, 11] };
+const row = (type, ch, num, target, min, max) => ({ type, ch, num, target, min: min ?? (type === 'note' ? 0 : DEFAULT_RANGE[target]?.[0] ?? 0), max: max ?? (type === 'note' ? 127 : DEFAULT_RANGE[target]?.[1] ?? 1) });
+const PRESETS = {
+  'General': () => [row('note', 10, 0, 'pads in order', 36, 51), row('note', 0, 0, 'strings by pitch'),
+    row('cc', 0, 1, 'vibrato'), row('cc', 0, 74, 'brightness'), row('cc', 0, 91, 'reverb'), row('cc', 0, 64, 'pluck all'), row('cc', 0, 7, 'sustain')],
+  'ForgeRing': () => [row('cc', 1, 20, 'strum strings'), row('cc', 1, 21, 'brightness'), row('cc', 1, 22, 'aim'),
+    row('cc', 1, 24, 'throw ball'), row('note', 1, 0, 'pads in order', 60, 75), row('cc', 1, 23, 'vibrato', 0, 0.6)],
+  'Empty': () => []
+};
+const MIDI = Object.assign({ inId: 'all', inCh: 0, outId: 'none', outCh: 1, padCh: 2, local: true, send: false, faceOut: false, preset: 'General', map: PRESETS.General() },
+  store.get('hand-strings-midi') || {});
+Object.assign(MIDI, { access: null, learn: -1, mods: { bright: null, reverb: null, vibrato: null }, tone: 0, aim: -Math.PI / 2, prevCC: {}, sentCC: {}, recent: new Map(), strumPos: null });
+const saveMidi = () => store.set('hand-strings-midi', { inId: MIDI.inId, inCh: MIDI.inCh, outId: MIDI.outId, outCh: MIDI.outCh, padCh: MIDI.padCh, local: MIDI.local, send: MIDI.send, faceOut: MIDI.faceOut, preset: MIDI.preset, map: MIDI.map });
+const outPorts = () => MIDI.access ? [...MIDI.access.outputs.values()].filter(o => MIDI.outId === 'all' || o.id === MIDI.outId) : [];
+function midiSend(bytes, at) { for (const o of outPorts()) { try { o.send(bytes, at); } catch {} } }
+function midiNote(note, vel, dur, ch, fromMidi) {   // a note out (not the ones that came in: no loops)
+  if (!MIDI.send || fromMidi || !MIDI.access) return;
+  note = clamp(Math.round(note), 0, 127); const c = (ch - 1) & 15;
+  midiSend([0x90 | c, note, clamp(Math.round(vel * 127), 1, 127)]);
+  midiSend([0x80 | c, note, 0], performance.now() + dur * 1000);
+  MIDI.recent.set(c + ':' + note, performance.now());
+}
+function midiCC(cc, v) {                            // a controller out, only when it changes
+  if (!MIDI.send || !MIDI.access) return;
+  const val = clamp(Math.round(v * 127), 0, 127);
+  if (MIDI.sentCC[cc] === val) return;
+  MIDI.sentCC[cc] = val; midiSend([0xb0 | ((MIDI.outCh - 1) & 15), cc, val]);
+}
+function monitor(t) { $('m-mon').textContent = t; }
+function onMidi(e) {
+  const [st, d1, d2 = 0] = e.data, type = st & 0xf0, ch = (st & 15) + 1;
+  let msg;
+  if (type === 0x90 && d2 > 0) msg = { type: 'note', ch, num: d1, val: d2 };
+  else if (type === 0xb0) msg = { type: 'cc', ch, num: d1, val: d2 };
+  else return;                                      // note offs: the strings ring on their own
+  if (MIDI.inCh && ch !== MIDI.inCh) return;
+  if (msg.type === 'note' && performance.now() - (MIDI.recent.get((ch - 1) + ':' + d1) || 0) < 60) return;   // our own note, back through the same bus
+  monitor(`in: ch ${ch} · ${msg.type === 'note' ? 'note ' + d1 + ' (' + noteName(d1) + ') vel ' + d2 : 'CC ' + d1 + ' = ' + d2}`);
+  if (MIDI.learn >= 0) {                            // Learn: the next message fills the row
+    const r = MIDI.map[MIDI.learn]; MIDI.learn = -1;
+    if (r) { r.type = msg.type; r.ch = ch; if (msg.type === 'cc') r.num = msg.num; else { r.min = msg.num; if (r.max < r.min) r.max = 127; }
+      if (!TARGETS[r.target][r.type]) r.target = msg.type === 'cc' ? 'brightness' : 'strings by pitch'; }
+    saveMidi(); renderMap(); return;
+  }
+  for (const r of MIDI.map) {
+    if (r.type !== msg.type || (r.ch && r.ch !== ch)) continue;
+    if (msg.type === 'cc') { if (r.num === msg.num) applyCC(r, msg.val); }
+    else if (msg.num >= r.min && msg.num <= r.max) { applyNote(r, msg.num, msg.val / 127); break; }   // notes: the first row that matches
+  }
+}
+const center = () => ({ x: W / 2, y: H * 0.6 });
+const byPitch = list => [...list].sort((a, b) => a.midi - b.midi);
+function applyNote(r, num, vel) {
+  const o = { fromMidi: true };
+  switch (r.target) {
+    case 'strings by pitch': {
+      if (!strings.length) return;
+      const s = strings.reduce((a, b) => Math.abs(b.midi - num) < Math.abs(a.midi - num) ? b : a);
+      return pluck(s, 0.25 + Math.random() * 0.5, vel, { ...o, midi: num });
+    }
+    case 'strings in order': { const s = byPitch(strings)[num - r.min]; return s && pluck(s, 0.3, vel, o); }
+    case 'pads in order': { const p = byPitch(pads)[num - r.min]; return p && strike(p, 0.2, vel, undefined, o); }
+    default: return trigger(r.target, vel);
+  }
+}
+function trigger(target, vel) {
+  if (target === 'throw ball') throwBall(center(), Math.cos(MIDI.aim), Math.sin(MIDI.aim), vel);
+  if (target === 'pluck all') strings.forEach((s, i) => setTimeout(() => pluck(s, 0.3, vel, { fromMidi: true }), i * 18));
+  if (target === 'hit all pads') pads.forEach(p => strike(p, 0.3, vel, undefined, { fromMidi: true }));
+}
+function applyCC(r, val) {
+  const x = val / 127, v = r.min + x * (r.max - r.min), key = r.ch + ':' + r.num + ':' + r.target, prev = MIDI.prevCC[key];
+  MIDI.prevCC[key] = val;
+  switch (r.target) {
+    case 'brightness': MIDI.mods.bright = clamp(v); break;
+    case 'reverb': MIDI.mods.reverb = clamp(v); break;
+    case 'vibrato': MIDI.mods.vibrato = clamp(v); break;
+    case 'sustain': S.sustain = clamp(v, 0.3, 12); $('s-sustain').value = S.sustain; break;
+    case 'tone': MIDI.tone = v; break;
+    case 'aim': MIDI.aim = v * Math.PI / 180; MIDI.aimShown = performance.now(); break;
+    case 'register': { const o = clamp(Math.round(v), 0, 7); if (o !== S.octave) { S.octave = o; $('s-octave').value = o; tuneAll(); } break; }
+    case 'key': { const k = ((Math.round(v) % 12) + 12) % 12; if (k !== S.root) { S.root = k; $('s-root').value = k; tuneAll(); } break; }
+    case 'strum strings': {                         // the value as a hand moving across the strings, left to right
+      const list = [...strings].sort((a, b) => (a.a.x + a.b.x) - (b.a.x + b.b.x)), n = list.length;
+      if (!n) break;
+      const pos = x * n, was = MIDI.strumPos ?? pos; MIDI.strumPos = pos;
+      const lo = Math.min(was, pos), hi = Math.max(was, pos), speed = clamp(Math.abs(pos - was) / 2 + 0.3);
+      list.forEach((s, i) => { if (i + 0.5 > lo && i + 0.5 <= hi) pluck(s, 0.5, speed, { fromMidi: true }); });
+      break;
+    }
+    default: if (prev !== undefined && prev < 64 && val >= 64) trigger(r.target, x);   // triggers: rising past the middle
+  }
+}
+async function enableMidi() {
+  if (!navigator.requestMIDIAccess) { monitor('this browser has no Web MIDI (use Chrome, Edge or Firefox)'); return; }
+  try {
+    MIDI.access = await navigator.requestMIDIAccess({ sysex: false });
+    MIDI.access.onstatechange = () => { fillPorts(); listen(); };
+    fillPorts(); listen();
+    $('m-enable').textContent = 'MIDI on'; $('m-enable').disabled = true;
+    monitor('waiting for MIDI…');
+  } catch (e) { monitor('MIDI was not allowed (' + (e.name || e.message) + ')'); }
+}
+function listen() { for (const i of MIDI.access.inputs.values()) i.onmidimessage = (MIDI.inId === 'all' || i.id === MIDI.inId) ? onMidi : null; }
+function fillPorts() {
+  const fill = (el, ports, extra, value) => {
+    el.innerHTML = ''; extra.forEach(([v, t]) => el.add(new Option(t, v)));
+    ports.forEach(p => el.add(new Option(p.name || p.id, p.id)));
+    el.value = [...el.options].some(o => o.value === value) ? value : extra[0][0];
+  };
+  fill($('m-in'), MIDI.access ? [...MIDI.access.inputs.values()] : [], [['all', 'all inputs'], ['none', 'none']], MIDI.inId);
+  fill($('m-out'), MIDI.access ? [...MIDI.access.outputs.values()] : [], [['none', 'none'], ['all', 'all outputs']], MIDI.outId);
+  const same = MIDI.outId !== 'none' && (MIDI.inId === 'all' || MIDI.inId === MIDI.outId);
+  $('m-warn').textContent = same && MIDI.send ? 'In and out share a port: notes this page sends are ignored when they come back.' : '';
+}
+function renderMap() {                              // the map editor: one row per rule
+  const tb = $('map-rows'); tb.innerHTML = '';
+  const sel = (opts, value, on) => { const e = document.createElement('select'); opts.forEach(([v, t]) => e.add(new Option(t, v))); e.value = value; e.onchange = () => on(e.value); return e; };
+  const num = (value, on, step = 1, disabled) => { const e = document.createElement('input'); e.type = 'number'; e.step = step; e.value = value; e.disabled = !!disabled; e.onchange = () => on(+e.value); return e; };
+  const chans = [[0, 'any'], ...Array.from({ length: 16 }, (_, i) => [i + 1, String(i + 1)])];
+  MIDI.map.forEach((r, i) => {
+    const tr = document.createElement('tr'), td = (...els) => { const c = document.createElement('td'); c.append(...els); tr.append(c); };
+    const change = () => { saveMidi(); renderMap(); };
+    td(sel([['note', 'notes'], ['cc', 'CC']], r.type, v => { r.type = v; if (!TARGETS[r.target][v]) r.target = v === 'cc' ? 'brightness' : 'strings by pitch'; Object.assign(r, row(r.type, r.ch, r.num, r.target)); change(); }));
+    td(sel(chans, r.ch, v => { r.ch = +v; change(); }));
+    td(num(r.num, v => { r.num = v; change(); }, 1, r.type === 'note'));
+    td(sel(Object.keys(TARGETS).filter(t => TARGETS[t][r.type]).map(t => [t, t]), r.target, v => { r.target = v; if (r.type === 'cc' && DEFAULT_RANGE[v]) [r.min, r.max] = DEFAULT_RANGE[v]; change(); }));
+    td(num(r.min, v => { r.min = v; change(); }, r.type === 'note' ? 1 : 0.01));
+    td(num(r.max, v => { r.max = v; change(); }, r.type === 'note' ? 1 : 0.01));
+    const learn = document.createElement('button'); learn.textContent = MIDI.learn === i ? 'move a control…' : 'Learn';
+    learn.onclick = () => { MIDI.learn = MIDI.learn === i ? -1 : i; renderMap(); };
+    const del = document.createElement('button'); del.textContent = '✕'; del.title = 'Delete this row';
+    del.onclick = () => { MIDI.map.splice(i, 1); change(); };
+    td(learn, del);
+    const help = document.createElement('tr'), hc = document.createElement('td'); hc.colSpan = 7; hc.className = 'map-help';
+    hc.textContent = (r.type === 'note' ? `notes ${r.min}–${r.max} (${noteName(r.min)}–${noteName(r.max)}) → ` : `CC ${r.num} → ${r.min}..${r.max}: `) + TARGETS[r.target].help;
+    help.append(hc); tb.append(tr, help);
+  });
+  $('map-json').value = JSON.stringify(MIDI.map, null, 1);
+}
+{                                                   // the MIDI panel's controls
+  const chans = el => { for (let c = 1; c <= 16; c++) el.add(new Option(String(c), c)); };
+  $('m-inch').add(new Option('any', 0)); chans($('m-inch')); chans($('m-outch')); chans($('m-padch'));
+  Object.keys(PRESETS).forEach(n => $('map-preset').add(new Option(n, n)));
+  const bind = (id, key, conv = v => v) => { const el = $(id); if (el.type === 'checkbox') el.checked = MIDI[key]; else el.value = MIDI[key];
+    el.addEventListener('change', () => { MIDI[key] = el.type === 'checkbox' ? el.checked : conv(el.value); saveMidi(); if (MIDI.access) { fillPorts(); listen(); } }); };
+  bind('m-in', 'inId'); bind('m-out', 'outId'); bind('m-inch', 'inCh', Number); bind('m-outch', 'outCh', Number); bind('m-padch', 'padCh', Number);
+  bind('m-local', 'local'); bind('m-send', 'send'); bind('m-face', 'faceOut');
+  fillPorts();
+  $('m-enable').onclick = () => { initAudio(); enableMidi(); };
+  $('m-edit').onclick = () => { renderMap(); $('mapper').hidden = false; };
+  $('map-close').onclick = () => { MIDI.learn = -1; $('mapper').hidden = true; };
+  $('map-add').onclick = () => { MIDI.map.push(row('cc', 0, 20, 'brightness')); saveMidi(); renderMap(); };
+  $('map-preset').value = MIDI.preset;
+  $('map-load').onclick = () => { MIDI.preset = $('map-preset').value; MIDI.map = PRESETS[MIDI.preset](); saveMidi(); renderMap(); };
+  $('map-apply').onclick = () => {
+    try { const m = JSON.parse($('map-json').value); if (!Array.isArray(m)) throw new Error('not a list');
+      MIDI.map = m.filter(r => TARGETS[r.target]).map(r => row(r.type === 'cc' ? 'cc' : 'note', +r.ch || 0, +r.num || 0, r.target, +r.min, +r.max)); saveMidi(); renderMap(); $('map-err').textContent = ''; }
+    catch (e) { $('map-err').textContent = 'Could not read it: ' + e.message; }
+  };
+  $('map-copy').onclick = () => { navigator.clipboard?.writeText($('map-json').value); $('map-err').textContent = 'Copied.'; };
+}
+
+// ─── the scene ──────────────────────────────────────────────────────────────────────────────────────────
+const history = [];
+const made = () => { if (!made.done) { made.done = true; $('help').classList.add('hidden'); } };   // the help steps aside once you have made something
+function addString(a, b, quiet) { const s = { id: nextId++, a: { ...a }, b: { ...b } }; tuneString(s); strings.push(s); history.push(s); if (!quiet) { pluck(s, 0.3, 0.6); save(); made(); } return s; }
+function addPad(x, y, r, quiet) { const p = { id: nextId++, x, y, r }; tunePad(p); pads.push(p); history.push(p); if (!quiet) { strike(p, 0.3, 0.6); save(); made(); } return p; }
+function remove(o) {
+  for (const list of [strings, pads]) { const i = list.indexOf(o); if (i >= 0) list.splice(i, 1); }
+  const j = history.indexOf(o); if (j >= 0) history.splice(j, 1);
+  save();
+}
+function save() {
+  store.set('hand-strings-scene', { W, H, strings: strings.map(s => ({ a: s.a, b: s.b })), pads: pads.map(p => ({ x: p.x, y: p.y, r: p.r })) });
+}
+function seed() {
+  strings.length = pads.length = history.length = 0;
+  const P = (u, v) => ({ x: u * W, y: v * H }), m = Math.min(W, H);
+  addString(P(0.06, 0.28), P(0.27, 0.2), true); addString(P(0.73, 0.2), P(0.94, 0.3), true);
+  addString(P(0.1, 0.45), P(0.2, 0.68), true); addString(P(0.8, 0.66), P(0.9, 0.43), true);
+  addString(P(0.3, 0.52), P(0.7, 0.52), true);
+  addPad(0.12 * W, 0.8 * H, 0.07 * m, true); addPad(0.5 * W, 0.78 * H, 0.1 * m, true); addPad(0.72 * W, 0.86 * H, 0.06 * m, true);
+  save();
+}
+function load() {
+  const sc = store.get('hand-strings-scene');
+  const ok = v => Number.isFinite(v);
+  if (!sc || !(sc.W > 0 && sc.H > 0) || (!sc.strings?.length && !sc.pads?.length) ||
+    !sc.strings.every(s => ok(s.a?.x) && ok(s.a?.y) && ok(s.b?.x) && ok(s.b?.y)) || !sc.pads.every(p => ok(p.x) && ok(p.y) && ok(p.r))) return seed();
+  const kx = W / sc.W, ky = H / sc.H, km = Math.min(W, H) / Math.min(sc.W, sc.H);
+  sc.strings.forEach(s => addString({ x: s.a.x * kx, y: s.a.y * ky }, { x: s.b.x * kx, y: s.b.y * ky }, true));
+  sc.pads.forEach(p => addPad(p.x * kx, p.y * ky, p.r * km, true));
+}
+const TRASH = () => ({ x: 46, y: H - 46, r: 30 });
+const inTrash = p => dist(p, TRASH()) < TRASH().r + 12;
+
+function segDist(p, a, b) {                         // distance from p to segment ab, and where along it (0..1)
+  const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1;
+  const t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / L2);
+  return { d: Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy), t };
+}
+function segCross(p, q, a, b) {                     // where the motion p→q crosses the string ab (0..1 along it), or -1
+  const rx = q.x - p.x, ry = q.y - p.y, sx = b.x - a.x, sy = b.y - a.y, den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return -1;
+  const ax = a.x - p.x, ay = a.y - p.y, u = (ax * sy - ay * sx) / den, t = (ax * ry - ay * rx) / den;
+  return u >= 0 && u <= 1 && t >= 0 && t <= 1 ? t : -1;
+}
+function hitTest(p, reach = 26) {                   // what a pinch or a click at p would take hold of
+  for (const s of strings) for (const end of ['a', 'b']) if (dist(p, s[end]) < reach) return { kind: 'end', obj: s, end };
+  for (const pad of pads) if (dist(p, pad) < pad.r + 6) return { kind: 'pad', obj: pad };
+  for (const s of strings) { const { d, t } = segDist(p, s.a, s.b); if (d < reach * 0.8 && t > 0.08 && t < 0.92) return { kind: 'string', obj: s }; }
+  return null;
+}
+const lastTune = new Map();
+function moveHeld(grab, p) {                        // move what is held; play it softly when it lands on a new note
+  const o = grab.obj, dx = p.x - grab.last.x, dy = p.y - grab.last.y; grab.last = { ...p };
+  let changed;
+  if (grab.kind === 'end') { o[grab.end] = { ...p }; changed = tuneString(o); }
+  else if (grab.kind === 'string') { o.a.x += dx; o.a.y += dy; o.b.x += dx; o.b.y += dy; changed = tuneString(o); }
+  else { o.x += dx; o.y += dy; changed = tunePad(o); }
+  const now = performance.now();
+  if (changed && now - (lastTune.get(o) || 0) > 110) { lastTune.set(o, now); grab.kind === 'pad' ? strike(o, 0.2, 0.25) : pluck(o, 0.5, 0.25); }
+}
+function release(grab, p) { if (inTrash(p)) remove(grab.obj); else save(); }
+
+// ─── hands ──────────────────────────────────────────────────────────────────────────────────────────────
+let M = null, handsTask = null, faceTask = null, poseTask = null, posePts = null, camera = false;
+// No camera? A film from the Mediathèque (languel.github.io/mediatheque: public-domain teaching media, served to any page) stands in,
+// so the trackers still have someone to watch: a face for the face controls, a body whose hands the hand tracker finds now and then.
+const MEDIATHEQUE = 'https://languel.github.io/mediatheque/';
+const FILMS = {
+  demeny: { item: 'animdemeny-je-vous-aime-planche', file: 'proxy.webm', title: '« Je vous aime » (Georges Demenÿ, 1891)', note: 'a face: the mouth plays brightness' },
+  sneeze: { item: 'hapci-fr', file: 'proxy.webm', title: 'Fred Ott\'s Sneeze (Edison, 1894)', note: 'a face, small: brows and eyes' },
+  sandow: { item: 'sandow-1894', file: 'clips/02.webm', title: 'Sandow (Edison, 1894)', note: 'a body: hands now and then' },
+};
+let film = null;                                    // the FILMS entry playing in place of the camera, if any
+let fit = { ox: 0, oy: 0, dw: W, dh: H };
+const toScreen = l => ({ x: fit.ox + (film ? l.x : 1 - l.x) * fit.dw, y: fit.oy + l.y * fit.dh });   // the camera mirrored (you see yourself); a film as it is
+const newHand = () => ({ present: false, side: '', pts: null, pinch: false, pinchPt: null, pd: 9, scale: 80, state: null, grab: null, tips: {}, curl: {}, armedCurl: {}, curlTarget: null, t: 0, grace: 0, holdProgress: 0, holdTarget: null, holdAnchor: null, holdT: 0 });
+const hands = [newHand(), newHand()];
+let editMode = false;
+let editFocus = null;                               // the string/pad soloed for testing in Edit Mode
+const twoPinch = { progress: 0, t: 0 };             // hold two-hand pinch 2s -> new string + Edit Mode
+let draft = null;                                   // a string being stretched between two pinches
+const heart = { progress: 0, armed: true, away: 0, c: null, r: 0 };
+const cooldown = new Map();
+const TIP_SETS = { index: [8], all: [4, 8, 12, 16, 20] };
+
+function setEditMode(on, focus = null) {
+  editMode = !!on;
+  editFocus = editMode ? focus : null;
+  if (!editMode) {
+    hands.forEach(h => { if (h.state === 'draw') { h.state = null; } });
+    draft = null;
+    heart.progress = 0;
+  }
+  const btn = $('mode-btn');
+  if (btn) {
+    btn.textContent = editMode ? 'EDIT MODE' : 'PLAY MODE';
+    btn.classList.toggle('edit', editMode);
+  }
+  const bEdit = $('b-edit');
+  if (bEdit) { bEdit.textContent = editMode ? 'Done' : 'Edit'; bEdit.classList.toggle('active', editMode); }
+  const ef = $('edit-frame');
+  if (ef) ef.classList.toggle('on', editMode);
+  status(editMode
+    ? 'EDIT MODE (others muted) — stretch/test string, click any element to solo it (E or Esc to exit)'
+    : 'PLAY MODE — swipe to pluck, hold pinch (~0.75s) to bend/move, two-hand pinch 2s for new string');
+}
+
+function assign(dets) {                             // keep each hand in its own slot from frame to frame
+  const cost = (slot, det) => hands[slot].present ? dist(hands[slot].pts[0], det[0]) : 300;
+  if (dets.length === 0) return [null, null];
+  if (dets.length === 1) return cost(0, dets[0]) <= cost(1, dets[0]) ? [dets[0], null] : [null, dets[0]];
+  return cost(0, dets[0]) + cost(1, dets[1]) <= cost(0, dets[1]) + cost(1, dets[0]) ? [dets[0], dets[1]] : [dets[1], dets[0]];
+}
+function updateHands(res, now) {
+  const rawDets = (res.landmarks || []).map((l, idx) => {
+    const rawSide = res.handednesses?.[idx]?.[0]?.categoryName || '';
+    // Mirrored webcam: MediaPipe 'Left' = your physical Right hand; 'Right' = your physical Left hand
+    const side = rawSide ? (film ? rawSide[0] : (rawSide === 'Left' ? 'R' : 'L')) : '';
+    return { pts: l.map(toScreen), side };
+  });
+  const dets = rawDets.map(d => d.pts);
+  assign(dets).forEach((det, i) => {
+    const h = hands[i];
+    if (!det) { if (h.present) { if (h.pinch) pinchEnd(h, i); h.present = false; h.side = ''; h.tips = {}; } return; }
+    const match = rawDets.find(d => d.pts === det);
+    h.side = match?.side || '';
+    h.pts = h.present ? det.map((q, j) => ({ x: h.pts[j].x + 0.7 * (q.x - h.pts[j].x), y: h.pts[j].y + 0.7 * (q.y - h.pts[j].y) })) : det;
+    h.present = true;
+    h.scale = Math.max(20, dist(h.pts[0], h.pts[9]));
+    h.pd = dist(h.pts[4], h.pts[8]) / h.scale;
+    h.pinchPt = mid(h.pts[4], h.pts[8]);
+    const was = h.pinch;
+    h.pinch = was ? h.pd < 0.5 : h.pd < 0.28;
+    const holdDt = Math.min(0.1, (now - (h.holdT || now)) / 1000);
+    h.holdT = now;
+
+    if (editMode) {
+      h.holdProgress = 0; h.holdTarget = null; h.holdAnchor = null;
+      if (!was && h.pinch) pinchStart(h);
+      else if (was && !h.pinch) pinchEnd(h, i);
+      else if (h.pinch && h.grab) { editFocus = h.grab.obj; moveHeld(h.grab, h.pinchPt); }
+    } else {
+      // Play Mode: one-hand pinch (~0.75s) grabs any string/end/drum without muting others (one-string guitar!)
+      if (was && !h.pinch) {
+        if (h.grab || h.state === 'draw') pinchEnd(h, i);
+        h.holdProgress = 0; h.holdTarget = null; h.holdAnchor = null;
+      } else if (h.pinch && h.grab) {
+        moveHeld(h.grab, h.pinchPt);
+      } else if (h.pinch && !(hands[0].pinch && hands[1].pinch && !hands[0].grab && !hands[1].grab)) {
+        const reach = Math.max(26, h.scale * 0.42);
+        const hit = hitTest(h.pinchPt, reach);
+        if (hit) {
+          if (!h.holdTarget || h.holdTarget.obj !== hit.obj) {
+            h.holdTarget = hit;
+            h.holdAnchor = { ...h.pinchPt };
+            h.holdProgress = 0;
+          } else if (dist(h.pinchPt, h.holdAnchor) > Math.max(56, h.scale * 0.75)) {
+            h.holdAnchor = { ...h.pinchPt };
+            h.holdProgress = 0;
+          } else {
+            h.holdProgress = Math.min(1, h.holdProgress + holdDt / Math.max(0.15, S.play.pinchHold));
+            if (h.holdProgress >= 1) {
+              h.state = 'grab';
+              h.grab = { ...h.holdTarget, last: { ...h.pinchPt } };
+              h.holdProgress = 0;
+              h.holdTarget = null;
+              h.holdAnchor = null;
+            }
+          }
+        } else {
+          h.holdProgress = Math.max(0, h.holdProgress - holdDt * 4);
+          if (h.holdProgress === 0) { h.holdTarget = null; h.holdAnchor = null; }
+        }
+      } else {
+        h.holdProgress = Math.max(0, h.holdProgress - holdDt * 4);
+        if (h.holdProgress === 0) { h.holdTarget = null; h.holdAnchor = null; }
+      }
+    }
+  });
+  const [A, B] = hands;
+  const tpDt = Math.min(0.1, (now - (twoPinch.t || now)) / 1000);
+  twoPinch.t = now;
+  const bothFreePinch = A.present && B.present && A.pinch && B.pinch && !A.grab && !B.grab && !draft;
+  if (bothFreePinch) {
+    if (editMode && A.state === 'free' && B.state === 'free') {
+      A.state = B.state = 'draw';
+      draft = { a: { ...A.pinchPt }, b: { ...B.pinchPt } };
+      tuneString(draft);
+      twoPinch.progress = 0;
+    } else if (!editMode) {
+      A.holdProgress = B.holdProgress = 0;
+      twoPinch.progress = Math.min(1, twoPinch.progress + tpDt / 2.0);
+      if (twoPinch.progress >= 1) {
+        twoPinch.progress = 0;
+        setEditMode(true, null);
+        A.state = B.state = 'draw';
+        draft = { a: { ...A.pinchPt }, b: { ...B.pinchPt } };
+        tuneString(draft);
+        pluck(draft, 0.5, 0.35, { preview: true });
+      }
+    }
+  } else {
+    twoPinch.progress = Math.max(0, twoPinch.progress - tpDt * 3);
+  }
+  if (draft && !draft.mouse) {
+    draft.a = { ...A.pinchPt }; draft.b = { ...B.pinchPt };
+    if (tuneString(draft) && now - (draft.lastBeep || 0) > 120) {
+      draft.lastBeep = now;
+      pluck(draft, 0.5, 0.3, { preview: true });
+    }
+  }
+  if (editMode) {
+    detectHeart(now);
+  } else {
+    heart.progress = 0;
+    heart.pose = false;
+    if (S.play.clapEnabled) detectClap(now);
+  }
+  hands.forEach((h, i) => playWith(h, i, now));
+}
+function pinchStart(h) {
+  const hit = hitTest(h.pinchPt, Math.max(22, h.scale * 0.35));
+  if (hit) { h.state = 'grab'; h.grab = { ...hit, last: { ...h.pinchPt } }; if (editMode) editFocus = hit.obj; }
+  else h.state = 'free';
+}
+function pinchEnd(h, i) {
+  const other = hands[1 - i];
+  if (h.state === 'draw' && draft) {
+    if (dist(draft.a, draft.b) > 50) {
+      const s = addString(draft.a, draft.b, true);
+      if (editMode) editFocus = s;
+      pluck(s, 0.35, 0.6, { preview: true });
+      save(); made();
+    }
+    draft = null; if (other.state === 'draw') other.state = 'spent';
+  }
+  if (h.state === 'grab' && h.grab) release(h.grab, h.pinchPt);
+  h.state = null; h.grab = null; h.grace = performance.now() + 250;
+}
+function detectHeart(now) {                         // thumbs together and index fingers together, hands open: a ring
+  const [A, B] = hands;
+  let pose = false;
+  if (A.present && B.present && !A.pinch && !B.pinch) {
+    const hs = (A.scale + B.scale) / 2, thumbs = mid(A.pts[4], B.pts[4]), indices = mid(A.pts[8], B.pts[8]);
+    const ring = dist(thumbs, indices);
+    pose = dist(A.pts[4], B.pts[4]) < 0.45 * hs && dist(A.pts[8], B.pts[8]) < 0.45 * hs && A.pd > 0.6 && B.pd > 0.6 && ring > 0.5 * hs;
+    if (pose) { heart.c = { x: (A.pts[4].x + B.pts[4].x + A.pts[8].x + B.pts[8].x) / 4, y: (A.pts[4].y + B.pts[4].y + A.pts[8].y + B.pts[8].y) / 4 }; heart.r = ring / 2; }
+  }
+  const dt = Math.min(0.1, (now - (heart.t || now)) / 1000); heart.t = now;
+  if (pose && heart.armed) {
+    heart.progress += dt / 0.5;
+    if (heart.progress >= 1) { addPad(heart.c.x, heart.c.y, Math.max(24, heart.r)); heart.armed = false; heart.progress = 0; }
+  } else heart.progress = Math.max(0, heart.progress - dt * 4);
+  if (pose) heart.away = 0; else if ((heart.away += dt) > 0.3) heart.armed = true;   // let go of the pose before the next pad
+  heart.pose = pose;
+}
+// ─── claps throw balls ──────────────────────────────────────────────────────────────────────────────────
+const balls = [];
+const clap = { d: null, t: 0, armed: true, flash: null };
+const palm = h => { const q = [0, 5, 9, 17].map(i => h.pts[i]); return { x: q.reduce((a, p) => a + p.x, 0) / 4, y: q.reduce((a, p) => a + p.y, 0) / 4 }; };
+function detectClap(now) {                          // palms meeting fast: a clap. The fingers say which way the ball goes.
+  const [A, B] = hands;
+  if (!A.present || !B.present || A.pinch || B.pinch || heart.pose) { clap.d = null; return; }
+  const hs = (A.scale + B.scale) / 2, d = dist(palm(A), palm(B)) / hs;
+  const dt = Math.max(0.008, (now - clap.t) / 1000), closing = clap.d === null ? 0 : (clap.d - d) / dt;   // hand-sizes a second
+  clap.d = d; clap.t = now;
+  if (d > 1.8) clap.armed = true;
+  if (clap.armed && closing > 4 && d < 2.2 && d - closing * 0.12 < 0.9) {   // about to meet (hands are often lost as they touch)
+    clap.armed = false;
+    const fx = A.pts[12].x - A.pts[0].x + B.pts[12].x - B.pts[0].x, fy = A.pts[12].y - A.pts[0].y + B.pts[12].y - B.pts[0].y;
+    const at = mid(palm(A), palm(B)), L = Math.hypot(fx, fy) || 1;
+    throwBall(at, fx / L, fy / L, clamp(closing / 9, 0.3, 1));
+  }
+}
+function throwBall(at, dx, dy, power) {
+  const speed = (500 + 1100 * power) * S.ball.speed, d = Math.max(12, Math.min(W, H) * 0.012);
+  balls.push({ x: at.x + dx * 30, y: at.y + dy * 30, vx: dx * speed, vy: dy * speed, r: d, born: performance.now(), hue: Math.random() * 360, trail: [], hits: new Map() });
+  if (balls.length > 14) balls.shift();
+  clap.flash = { ...at, t: performance.now() };
+  if (ac && MIDI.local && S.ball.clapGain > 0.01) { // the clap itself: a burst of filtered noise
+    const n = Math.floor(ac.sampleRate * 0.08), b = ac.createBuffer(1, n, ac.sampleRate), x = b.getChannelData(0);
+    for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.012));
+    const src = new AudioBufferSourceNode(ac, { buffer: b });
+    src.connect(new BiquadFilterNode(ac, { type: 'bandpass', frequency: S.ball.clapFreq, Q: 0.8 })).connect(new GainNode(ac, { gain: 0.25 * power * S.ball.clapGain })).connect(bus);
+    src.start();
+  }
+}
+function stepBalls(now, dt) {                       // fly, fall a little, bounce off walls, strings and pads, playing what they touch
+  const G = clamp(S.ball.gravity + MOD.ballGrav, 0, 1200), e = S.ball.bounce, lifeMs = S.ball.life * 1000;
+  for (const b of balls) {
+    const prev = { x: b.x, y: b.y };
+    b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    const speed = Math.hypot(b.vx, b.vy), vel = clamp(speed / 1600, 0.15, 1);
+    for (const s of strings) {
+      const t = segCross(prev, b, s.a, s.b);
+      if (t < 0.02 || t > 0.98 || now - (b.hits.get(s) || 0) < 80) continue;
+      b.hits.set(s, now); pluck(s, t, vel);
+      const L = dist(s.a, s.b), nx = -(s.b.y - s.a.y) / L, ny = (s.b.x - s.a.x) / L, vn = b.vx * nx + b.vy * ny;
+      b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny;     // a string is springy: bounce back
+      b.x = prev.x; b.y = prev.y;
+    }
+    for (const p of pads) {
+      const d = dist(b, p);
+      if (d > p.r + b.r || dist(prev, p) <= p.r + b.r * 0.5 || now - (b.hits.get(p) || 0) < 100) continue;
+      b.hits.set(p, now);
+      const nx = (b.x - p.x) / (d || 1), ny = (b.y - p.y) / (d || 1), vn = b.vx * nx + b.vy * ny;
+      const glance = clamp(1 - Math.abs(vn) / (speed || 1));        // straight in: the centre; glancing: the edge
+      strike(p, glance, vel, Math.atan2(ny, nx));
+      if (vn < 0) { b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; }
+      b.x = p.x + nx * (p.r + b.r); b.y = p.y + ny * (p.r + b.r);
+    }
+    if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * e; }
+    if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * e; }
+    if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * e; }
+    if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy) * Math.min(0.95, e * 0.85); b.vx *= (G < 20 ? 0.995 : 0.9); }
+    b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > 14) b.trail.shift();
+  }
+  for (let i = balls.length - 1; i >= 0; i--) if (now - balls[i].born > lifeMs || (G > 20 && balls[i].y > H - balls[i].r - 1 && Math.hypot(balls[i].vx, balls[i].vy) < 60)) balls.splice(i, 1);
+}
+function drawBalls(now) {
+  const lifeMs = S.ball.life * 1000;
+  for (const b of balls) {
+    const fade = clamp((lifeMs - (now - b.born)) / 1500);
+    g.strokeStyle = `hsl(${b.hue} 90% 70% / ${0.35 * fade})`; g.lineWidth = b.r * 0.8; g.lineCap = 'round';
+    g.beginPath(); b.trail.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.stroke();
+    g.fillStyle = `hsl(${b.hue} 90% 72% / ${fade})`; g.shadowColor = `hsl(${b.hue} 90% 60%)`; g.shadowBlur = 18;
+    g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.shadowBlur = 0;
+  }
+  if (clap.flash) {
+    const a = (now - clap.flash.t) / 400;
+    if (a < 1) { g.strokeStyle = `rgba(255,255,255,${1 - a})`; g.lineWidth = 3; g.beginPath(); g.arc(clap.flash.x, clap.flash.y, 20 + 80 * a, 0, 7); g.stroke(); }
+  }
+}
+
+const FINGER_CHAINS = { 4: [1, 2, 3, 4], 8: [5, 6, 7, 8], 12: [9, 10, 11, 12], 16: [13, 14, 15, 16], 20: [17, 18, 19, 20] };
+function measureCurl(h, tip) {                      // 0 = straight/extended, 1 = fully bent/curled (sensitive to small bends)
+  const chain = FINGER_CHAINS[tip]; if (!chain || !h.pts) return 0;
+  const [mcp, pip, dip, t] = chain.map(idx => h.pts[idx]);
+  const bendAngle = (a, b, c) => {
+    const v1x = b.x - a.x, v1y = b.y - a.y, v2x = c.x - b.x, v2y = c.y - b.y;
+    const n1 = Math.hypot(v1x, v1y) || 1, n2 = Math.hypot(v2x, v2y) || 1;
+    return Math.acos(clamp((v1x * v2x + v1y * v2y) / (n1 * n2), -1, 1));   // 0 rad = straight, pi/2 = 90 deg
+  };
+  const a1 = bendAngle(mcp, pip, dip), a2 = bendAngle(pip, dip, t);
+  const angleCurl = clamp((a1 + a2 - 0.14) / 2.2, 0, 1);                   // ~8 deg baseline -> smooth 0..1
+  const tipMcp = dist(t, mcp) / (h.scale * (tip === 4 ? 0.68 : 0.94));
+  const distCurl = clamp((1.02 - tipMcp) / 0.72, 0, 1);
+  return clamp(Math.max(angleCurl, 0.7 * angleCurl + 0.3 * distCurl), 0, 1);
+}
+
+function playWith(h, i, now) {                      // virtual-depth crossing, state-change crossing, and/or finger-curl plucking
+  if (!h.present) return;
+  const handAllowed = S.play.activeHands === 'both' || !h.side || h.side === S.play.activeHands;
+  const busy = !handAllowed || h.pinch || h.state || now < h.grace || heart.pose || h.holdProgress > 0.04 || twoPinch.progress > 0.04;
+  const mode = S.play.pluckMode;
+  const useCross = mode === 'cross' || mode === 'state' || mode === 'both';
+  const useState = mode === 'state';
+  const useCurl = mode === 'curl' || mode === 'both';
+  const thresh = S.play.curlThresh;
+  const cdMs = S.play.cooldown;
+  const dtS = Math.max(0.008, (now - h.t) / 1000);
+  h.curlTarget = null;
+  let maxSpd = 0;
+
+  const bendVel = (curlVal, speedVel) => {
+    if (!S.play.bendStrength) return speedVel;
+    const b = clamp((curlVal - thresh * 0.4) / Math.max(0.25, 0.75 - thresh * 0.4), 0, 1);
+    return clamp(0.2 + 0.65 * b + 0.15 * speedVel, 0.18, 1);
+  };
+
+  for (const tip of TIP_SETS[S.fingers]) {
+    const cur = h.pts[tip], prev = h.tips[tip];
+    h.tips[tip] = { ...cur };
+
+    // Always track finger bend so meters, arming, and depth gate stay responsive
+    const rawCurl = measureCurl(h, tip);
+    const prevCurl = h.curl[tip] ?? rawCurl;
+    const curl = prevCurl + 0.55 * (rawCurl - prevCurl);
+    h.curl[tip] = curl;
+    const hyst = Math.min(0.14, Math.max(0.04, thresh * 0.45));
+    const extThresh = Math.max(0.03, thresh - hyst);
+    if (curl < extThresh) h.armedCurl[tip] = true;
+
+    if (!prev || busy) continue;
+    const speed = dist(prev, cur) / dtS;
+    maxSpd = Math.max(maxSpd, speed / (h.scale * 10));
+    const speedVel = clamp(speed / (h.scale * 14), 0.16, 1);
+
+    // 1) Crossing pluck (with optional bend depth gate and/or side-to-side state change)
+    if (useCross && speed >= h.scale * S.play.minSpeed) {
+      const engaged = thresh <= 0.005 || curl >= thresh || prevCurl >= thresh;
+      const stateChanged = useState && (
+        (prevCurl < thresh && curl >= thresh) ||
+        (prevCurl >= thresh && curl < thresh) ||
+        Math.abs(curl - prevCurl) >= Math.max(0.035, thresh * 0.35)
+      );
+      if (engaged || stateChanged) {
+        const vel = bendVel(Math.max(curl, prevCurl), speedVel);
+        for (const s of strings) {
+          const t = segCross(prev, cur, s.a, s.b);
+          if (t < 0.04 || t > 0.96) continue;
+          const key = i + '.' + tip + '.' + s.id;
+          if (now - (cooldown.get(key) || 0) < cdMs) continue;
+          cooldown.set(key, now); pluck(s, t, vel);
+        }
+      }
+    }
+
+    // 2) Finger-curl pluck in place (extended -> bent near a string or pad)
+    if (useCurl) {
+      const effThresh = Math.max(0.06, thresh);
+      let bestS = null, bestD = S.play.curlReach, bestT = 0.5;
+      for (const s of strings) {
+        const { d, t } = segDist(cur, s.a, s.b);
+        if (d < bestD && t > 0.03 && t < 0.97) { bestD = d; bestS = s; bestT = t; }
+      }
+      if (bestS && tip === 8) h.curlTarget = { x: bestS.a.x + (bestS.b.x - bestS.a.x) * bestT, y: bestS.a.y + (bestS.b.y - bestS.a.y) * bestT };
+      if (h.armedCurl[tip] && curl >= effThresh) {
+        h.armedCurl[tip] = false;
+        const curlSpeedVel = clamp((curl - prevCurl) / dtS * 0.35 + 0.35, 0.22, 1);
+        const vel = bendVel(curl, curlSpeedVel);
+        if (bestS) {
+          const key = i + '.' + tip + '.' + bestS.id;
+          if (now - (cooldown.get(key) || 0) >= cdMs) {
+            cooldown.set(key, now); pluck(bestS, bestT, vel);
+          }
+        } else {
+          for (const p of pads) {
+            if (dist(cur, p) <= p.r + 12) {
+              const key = i + '.' + tip + '.' + p.id;
+              if (now - (cooldown.get(key) || 0) >= cdMs) {
+                cooldown.set(key, now);
+                strike(p, clamp(dist(cur, p) / p.r), vel, Math.atan2(cur.y - p.y, cur.x - p.x));
+              }
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // 3) Pad poke (swipe into pad)
+    if (speed >= h.scale * S.play.padSpeed) {
+      for (const p of pads) {
+        if (dist(prev, p) <= p.r || dist(cur, p) > p.r) continue;
+        const key = i + '.' + tip + '.' + p.id;
+        if (now - (cooldown.get(key) || 0) < Math.max(120, cdMs)) continue;
+        cooldown.set(key, now); strike(p, clamp(segDist(p, prev, { x: 2 * cur.x - prev.x, y: 2 * cur.y - prev.y }).d / p.r), speedVel, Math.atan2(cur.y - p.y, cur.x - p.x));
+      }
+    }
+  }
+  if (maxSpd > signals.speed) signals.speed = clamp(maxSpd);
+  h.t = now;
+}
+function updateFace(res, now) {
+  const f = res.faceLandmarks?.[0], bs = res.faceBlendshapes?.[0];
+  if (!f || !bs) { face.present = false; face.closedSince = 0; return; }
+  face.present = true; face.pts = f.map(toScreen);
+  const b = Object.fromEntries(bs.categories.map(c => [c.categoryName, c.score]));
+  const ease = (k, v) => { face[k] += 0.4 * (v - face[k]); };
+  ease('jaw', remap(b.jawOpen, 0.04, 0.55));
+  ease('brow', remap(((b.browInnerUp || 0) + ((b.browOuterUpLeft || 0) + (b.browOuterUpRight || 0)) / 2) / 2, 0.12, 0.65));
+  ease('smile', remap(((b.mouthSmileLeft || 0) + (b.mouthSmileRight || 0)) / 2, 0.2, 0.75));
+  if (face.pts[33] && face.pts[263]) {
+    const roll = Math.atan2(face.pts[263].y - face.pts[33].y, face.pts[263].x - face.pts[33].x);
+    ease('tilt', clamp(Math.abs(roll) / 0.55, 0, 1));
+  }
+  const closed = ((b.eyeBlinkLeft || 0) + (b.eyeBlinkRight || 0)) / 2 > 0.5;
+  face.closedSince = closed ? face.closedSince || now : 0;
+}
+
+function playFilm(key, why = 'no camera') {                           // a Mediathèque film in place of the camera
+  film = FILMS[key] || FILMS.demeny;
+  video.srcObject = null; video.crossOrigin = 'anonymous';   // (before the address, or the trackers cannot read its frames)
+  video.loop = true; video.muted = true; video.src = `${MEDIATHEQUE}items/${film.item}/${film.file}`;
+  const c = $('credit'); c.hidden = false;
+  c.innerHTML = `${why}: <a href="${MEDIATHEQUE}site/index.html#/${film.item}" target="_blank" rel="noopener">${film.title}</a>, from the Mediathèque · public domain`;
+  return video.play();
+}
+async function startCamera(filmKey) {
+  $('err').textContent = '';
+  try {
+    if (filmKey) await playFilm(filmKey);
+    else {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+        video.srcObject = stream; await video.play();
+      } catch (e) {
+        await playFilm($('film-pick').value, 'no camera (' + (e.name || e.message) + ')');
+      }
+    }
+    camera = true;
+  } catch (e) { $('err').textContent = 'Neither a camera nor the film (' + (e.name || e.message) + '). Try Mouse only.'; return false; }
+  status('loading the hand tracker…');
+  try {
+    const hasLocal = await fetch('./vendor/mediapipe/wasm/vision_wasm_internal.wasm', { method: 'HEAD' })
+      .then(r => r.ok && !(r.headers.get('content-type') || '').includes('html'))
+      .catch(() => false);
+    const mpBase = hasLocal ? './vendor/mediapipe' : CDN;
+    const mpModels = hasLocal ? {
+      hands: './vendor/mediapipe/models/hand_landmarker.task',
+      face: './vendor/mediapipe/models/face_landmarker.task',
+      pose: './vendor/mediapipe/models/pose_landmarker_full.task',
+    } : MODELS;
+    M = await import(/* @vite-ignore */ `${mpBase}/vision_bundle.mjs`);
+    const files = await M.FilesetResolver.forVisionTasks(`${mpBase}/wasm`);
+    const make = async (Task, path, extra) => {
+      try { return await Task.createFromOptions(files, { baseOptions: { modelAssetPath: path, delegate: 'GPU' }, runningMode: 'VIDEO', ...extra }); }
+      catch { return Task.createFromOptions(files, { baseOptions: { modelAssetPath: path, delegate: 'CPU' }, runningMode: 'VIDEO', ...extra }); }
+    };
+    handsTask = await make(M.HandLandmarker, mpModels.hands, { numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+    status(film ? 'film: ' + film.note + ' · the mouse plays: drag a string, move across to pluck' : 'show both hands');
+    make(M.FaceLandmarker, mpModels.face, { numFaces: 1, outputFaceBlendshapes: true }).then(t => { faceTask = t; }).catch(() => {});
+    window.__makePose = () => poseTask || make(M.PoseLandmarker, mpModels.pose, { numPoses: 1 }).then(t => (poseTask = t));
+    if (S.skeleton === 'full') window.__makePose();
+  } catch (e) { status('the tracker did not load (' + e.message + '); the mouse still plays'); }
+  return true;
+}
+let statusText = '';
+const status = t => { statusText = t; $('status').textContent = t; };
+
+// ─── mouse and touch ────────────────────────────────────────────────────────────────────────────────────
+const mouse = { p: null, down: null, grab: null, pad: false, moved: false, t: 0 };
+cv.addEventListener('pointerdown', e => {
+  initAudio();
+  const p = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId);
+  mouse.down = p; mouse.moved = false; mouse.pad = e.shiftKey;
+  const hit = e.shiftKey ? null : hitTest(p);
+  mouse.grab = hit ? { ...hit, last: { ...p } } : null;
+  if (hit) {
+    if (editMode) editFocus = hit.obj;
+    if (hit.kind === 'pad') strike(hit.obj, clamp(dist(p, hit.obj) / hit.obj.r), 0.75, Math.atan2(p.y - hit.obj.y, p.x - hit.obj.x));
+  } else {
+    draft = { a: { ...p }, b: { ...p }, mouse: true, pad: e.shiftKey };
+  }
+});
+cv.addEventListener('pointermove', e => {
+  const p = { x: e.clientX, y: e.clientY }, now = performance.now();
+  if (mouse.down) {
+    if (dist(p, mouse.down) > 6) mouse.moved = true;
+    if (mouse.grab && mouse.moved) moveHeld(mouse.grab, p);
+    else if (draft?.mouse) draft.b = { ...p };
+  } else if (mouse.p && e.pointerType === 'mouse') {  // deliberate cursor swipe plucks a string
+    const speed = dist(mouse.p, p) / Math.max(0.008, (now - mouse.t) / 1000);
+    if (speed > 260) {
+      const vel = clamp(speed / 1400, 0.15, 1);
+      for (const s of strings) {
+        const t = segCross(mouse.p, p, s.a, s.b);
+        if (t > 0.04 && t < 0.96 && now - (cooldown.get('m' + s.id) || 0) > 140) { cooldown.set('m' + s.id, now); pluck(s, t, vel); }
+      }
+    }
+  }
+  if (mouse.p && dist(mouse.p, p) > 2) mouse.v = { x: p.x - mouse.p.x, y: p.y - mouse.p.y };
+  mouse.p = p; mouse.t = now;
+});
+const pointerUp = e => {
+  const p = { x: e.clientX, y: e.clientY };
+  if (mouse.grab) {
+    if (mouse.moved) release(mouse.grab, p);
+    else if (mouse.grab.kind === 'string' || mouse.grab.kind === 'end') {
+      const s = mouse.grab.obj;
+      const { t } = segDist(p, s.a, s.b);
+      if (editMode) editFocus = s;
+      pluck(s, clamp(t, 0.08, 0.92), 0.75);
+    }
+  }
+  if (draft?.mouse) {
+    if (draft.pad) {
+      const r = dist(draft.a, draft.b);
+      if (r > 18) { const pd = addPad(draft.a.x, draft.a.y, r, true); if (editMode) editFocus = pd; strike(pd, 0.3, 0.6, 0, { preview: true }); save(); made(); }
+    } else if (dist(draft.a, draft.b) > 40) {
+      const s = addString(draft.a, draft.b, true);
+      if (editMode) editFocus = s;
+      pluck(s, 0.35, 0.6, { preview: true });
+      save(); made();
+    }
+    draft = null;
+  }
+  mouse.down = mouse.grab = null;
+};
+cv.addEventListener('pointerup', pointerUp);
+cv.addEventListener('pointercancel', pointerUp);
+cv.addEventListener('dblclick', e => { const hit = hitTest({ x: e.clientX, y: e.clientY }); if (hit) remove(hit.obj); });
+addEventListener('keydown', e => {
+  if (['SELECT', 'INPUT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName) || !$('mapper').hidden) return;
+  if (e.key === 'e' || e.key === 'E') setEditMode(!editMode);
+  if (e.key === 'Escape' && editMode) setEditMode(false);
+  if (e.key === 'h' || e.key === 'H') $('help').classList.toggle('hidden');
+  if ((e.key === 'v' || e.key === 'V') && !e.repeat) { initAudio(); vocGate = true; }
+  if (e.key === ' ' && mouse.p) {                    // the mouse's clap: throw from the cursor the way it is moving
+    e.preventDefault(); initAudio();
+    const v = mouse.v || { x: 0, y: -1 }, L = Math.hypot(v.x, v.y) || 1;
+    throwBall(mouse.p, v.x / L, v.y / L, 0.6);
+  }
+  if (e.key === 'Backspace' || e.key === 'Delete') { const o = history.at(-1); if (o) remove(o); }
+});
+addEventListener('keyup', e => { if (e.key === 'v' || e.key === 'V') vocGate = false; });
+
+// ─── panel & tabs ───────────────────────────────────────────────────────────────────────────────────────
+const saveSettings = () => store.set('hand-strings-settings', S);
+const fmtPct = v => Math.round(v * 100) + '%';
+const fmtSec = v => Number(v).toFixed(1) + 's';
+
+// Tab switching & panel collapse
+const tabBtns = [...document.querySelectorAll('.tab-btn')];
+function selectTab(name) {
+  tabBtns.forEach(b => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    const pane = $('tab-' + b.dataset.tab);
+    if (pane) pane.classList.toggle('active', on);
+  });
+  store.set('airstrings-tab', name);
+}
+tabBtns.forEach(b => { b.onclick = () => selectTab(b.dataset.tab); });
+const savedTab = store.get('airstrings-tab');
+if (savedTab && $('tab-' + savedTab)) selectTab(savedTab);
+
+$('panel-toggle').onclick = () => {
+  const collapsed = $('panel').classList.toggle('collapsed');
+  $('panel-toggle').textContent = collapsed ? 'Show' : 'Hide';
+};
+
+// Core Setup controls
+NAMES.forEach((n, i) => $('s-root').add(new Option(n, i)));
+Object.keys(SCALES).forEach(n => $('s-scale').add(new Option(n, n)));
+const CORE_FMTS = { octave: v => 'C' + v, sustain: fmtSec, reverb: fmtPct, mirror: fmtPct };
+function syncCoreUI() {
+  for (const k of ['root', 'scale', 'octave', 'pitchFrom', 'sustain', 'reverb', 'fingers', 'mirror', 'skeleton', 'face']) {
+    const el = $('s-' + k); if (!el) continue;
+    if (el.type === 'checkbox') el.checked = S[k]; else el.value = S[k];
+    const ve = $('v-' + k); if (ve && CORE_FMTS[k]) ve.textContent = CORE_FMTS[k](S[k]);
+  }
+}
+for (const k of ['root', 'scale', 'octave', 'pitchFrom', 'sustain', 'reverb', 'fingers', 'mirror', 'skeleton', 'face']) {
+  const el = $('s-' + k); if (!el) continue;
+  el.addEventListener('input', () => {
+    S[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' || k === 'root' ? +el.value : el.value;
+    const ve = $('v-' + k); if (ve && CORE_FMTS[k]) ve.textContent = CORE_FMTS[k](S[k]);
+    if (['root', 'scale', 'octave', 'pitchFrom'].includes(k)) { tuneAll(); PM_BINDINGS.forEach(f => f()); }
+    if (k === 'reverb' && send) send.gain.value = S.reverb;
+    if (k === 'skeleton' && S.skeleton === 'full' && window.__makePose) window.__makePose();
+    saveSettings();
+  });
+}
+
+// Helper for binding nested physical modeling / interaction controls
+const PM_BINDINGS = [];
+function bindSub(objKey, prop, id, valId, fmt, onChange) {
+  const el = $(id), ve = valId ? $(valId) : null;
+  if (!el) return;
+  const sync = () => {
+    const v = S[objKey][prop];
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    if (ve && fmt) ve.textContent = fmt(v);
+  };
+  PM_BINDINGS.push(sync);
+  sync();
+  el.addEventListener('input', () => {
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+    S[objKey][prop] = v;
+    if (ve && fmt) ve.textContent = fmt(v);
+    if (onChange) onChange(v);
+    saveSettings();
+  });
+}
+
+// Strings physical modeling controls
+bindSub('str', 'dampBias', 'pm-str-damp', 'v-str-damp', v => (v > 0 ? '+' : '') + v.toFixed(2));
+bindSub('str', 'angleTone', 'pm-str-angle', 'v-str-angle', fmtPct, () => strings.forEach(tuneString));
+bindSub('str', 'bright', 'pm-str-bright', 'v-str-bright', fmtPct);
+bindSub('str', 'comb', 'pm-str-comb', 'v-str-comb', fmtPct);
+bindSub('str', 'body', 'pm-str-body', 'v-str-body', fmtPct);
+bindSub('str', 'gain', 'pm-str-gain', 'v-str-gain', fmtPct);
+$('test-string').onclick = () => {
+  initAudio();
+  const target = (editMode && strings.includes(editFocus) ? editFocus : strings[0]) || { a: { x: W * 0.3, y: H * 0.5 }, b: { x: W * 0.7, y: H * 0.5 }, midi: degreeToMidi(0, S.octave), damp: 0.12, pan: 0 };
+  pluck(target, 0.32, 0.75, { preview: true });
+};
+$('reset-string').onclick = () => {
+  Object.assign(S.str, DEFAULT_STR); S.sustain = 3.5; S.pitchFrom = 'height';
+  syncCoreUI(); PM_BINDINGS.forEach(f => f()); tuneAll(); saveSettings();
+};
+
+// Pads physical modeling controls
+bindSub('pad', 'matMode', 'pm-pad-mat', null, null, () => pads.forEach(tunePad));
+bindSub('pad', 'ring', 'pm-pad-ring', 'v-pad-ring', v => v.toFixed(2) + '×');
+bindSub('pad', 'mallet', 'pm-pad-mallet', 'v-pad-mallet', fmtPct);
+bindSub('pad', 'spread', 'pm-pad-spread', 'v-pad-spread', v => v.toFixed(2) + '×');
+bindSub('pad', 'hdamp', 'pm-pad-hdamp', 'v-pad-hdamp', v => v.toFixed(2));
+bindSub('pad', 'drop', 'pm-pad-drop', 'v-pad-drop', fmtPct);
+bindSub('pad', 'edge', 'pm-pad-edge', 'v-pad-edge', fmtPct);
+bindSub('pad', 'gain', 'pm-pad-gain', 'v-pad-gain', fmtPct);
+$('test-pad').onclick = () => {
+  initAudio();
+  const target = (editMode && pads.includes(editFocus) ? editFocus : pads[0]) || { x: W * 0.5, y: H * 0.75, r: 54, midi: degreeToMidi(0, S.octave - 1), mat: S.pad.matMode === 'auto' ? 'bell' : S.pad.matMode, pan: 0 };
+  strike(target, 0.35, 0.78, 0.5, { preview: true });
+};
+$('reset-pad').onclick = () => {
+  Object.assign(S.pad, DEFAULT_PAD);
+  PM_BINDINGS.forEach(f => f()); pads.forEach(tunePad); saveSettings();
+};
+
+// Balls physics & clap synth controls
+bindSub('ball', 'gravity', 'pm-ball-grav', 'v-ball-grav', v => Math.round(v) + '');
+bindSub('ball', 'bounce', 'pm-ball-bounce', 'v-ball-bounce', fmtPct);
+bindSub('ball', 'speed', 'pm-ball-speed', 'v-ball-speed', v => v.toFixed(2) + '×');
+bindSub('ball', 'life', 'pm-ball-life', 'v-ball-life', fmtSec);
+bindSub('ball', 'clapFreq', 'pm-ball-clapfreq', 'v-ball-clapfreq', v => Math.round(v) + 'Hz');
+bindSub('ball', 'clapGain', 'pm-ball-clapgain', 'v-ball-clapgain', fmtPct);
+$('test-ball').onclick = () => {
+  initAudio();
+  const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.1;
+  throwBall(center(), Math.cos(a), Math.sin(a), 0.72);
+};
+$('reset-ball').onclick = () => {
+  Object.assign(S.ball, DEFAULT_BALL);
+  PM_BINDINGS.forEach(f => f()); saveSettings();
+};
+
+// Vocal tract physical modeling controls
+bindSub('voc', 'on', 'pm-voc-on', null, null, v => { if (v) initAudio(); });
+bindSub('voc', 'pitchMode', 'pm-voc-pitchMode', null, null);
+bindSub('voc', 'degree', 'pm-voc-degree', 'v-voc-degree', v => noteName(degreeToMidi(v, S.octave)));
+bindSub('voc', 'tract', 'pm-voc-tract', 'v-voc-tract', v => v.toFixed(2) + '×');
+bindSub('voc', 'tense', 'pm-voc-tense', 'v-voc-tense', fmtPct);
+bindSub('voc', 'breath', 'pm-voc-breath', 'v-voc-breath', fmtPct);
+bindSub('voc', 'sub', 'pm-voc-sub', 'v-voc-sub', fmtPct);
+bindSub('voc', 'nasal', 'pm-voc-nasal', 'v-voc-nasal', fmtPct);
+bindSub('voc', 'q', 'pm-voc-q', 'v-voc-q', v => v.toFixed(2) + '×');
+bindSub('voc', 'vib', 'pm-voc-vib', 'v-voc-vib', fmtPct);
+bindSub('voc', 'gain', 'pm-voc-gain', 'v-voc-gain', fmtPct);
+
+const singBtn = $('voc-sing');
+const setSing = on => { if (on) initAudio(); vocGate = !!on; singBtn.textContent = on ? 'Singing…' : 'Hold to sing'; };
+singBtn.addEventListener('pointerdown', e => { e.preventDefault(); singBtn.setPointerCapture(e.pointerId); setSing(true); });
+singBtn.addEventListener('pointerup', () => setSing(false));
+singBtn.addEventListener('pointercancel', () => setSing(false));
+
+const vocPad = $('vocal-pad');
+let vocDrag = false;
+const setVocXY = e => {
+  const r = vocPad.getBoundingClientRect();
+  S.voc.x = clamp((e.clientX - r.left) / r.width, 0, 1);
+  S.voc.y = clamp((e.clientY - r.top) / r.height, 0, 1);
+  saveSettings();
+};
+vocPad.addEventListener('pointerdown', e => {
+  e.preventDefault(); initAudio(); vocPad.setPointerCapture(e.pointerId);
+  vocDrag = true; vocGate = true; setVocXY(e);
+});
+vocPad.addEventListener('pointermove', e => { if (vocDrag) setVocXY(e); });
+const endVocDrag = () => { if (vocDrag) { vocDrag = false; vocGate = false; } };
+vocPad.addEventListener('pointerup', endVocDrag);
+vocPad.addEventListener('pointercancel', endVocDrag);
+
+$('voc-preset').addEventListener('change', e => {
+  const p = VOCAL_PRESETS[e.target.value];
+  if (!p) return;
+  Object.assign(S.voc, p);
+  PM_BINDINGS.forEach(f => f());
+  saveSettings();
+});
+$('reset-vocal').onclick = () => {
+  Object.assign(S.voc, DEFAULT_VOC);
+  $('voc-preset').value = 'alto';
+  PM_BINDINGS.forEach(f => f()); saveSettings();
+};
+
+// Play / Interaction controls
+function syncPlayVisibility() {
+  const mode = S.play.pluckMode;
+  $('pl-cross-sec').style.opacity = mode === 'curl' ? '0.45' : '1';
+  const pct = (S.play.curlThresh * 100) + '%';
+  const t0 = $('curl-thresh-0'), t1 = $('curl-thresh-1');
+  if (t0) t0.style.left = pct;
+  if (t1) t1.style.left = pct;
+}
+bindSub('play', 'pluckMode', 'pl-mode', null, null, syncPlayVisibility);
+bindSub('play', 'activeHands', 'pl-hands', null, null);
+bindSub('play', 'cooldown', 'pl-cooldown', 'v-pl-cooldown', v => Math.round(v) + 'ms');
+bindSub('play', 'minSpeed', 'pl-minspeed', 'v-pl-minspeed', v => v.toFixed(1));
+bindSub('play', 'padSpeed', 'pl-padspeed', 'v-pl-padspeed', v => v.toFixed(1));
+bindSub('play', 'curlThresh', 'pl-curlthresh', 'v-pl-curlthresh', v => v <= 0.005 ? '0% (off)' : fmtPct(v), syncPlayVisibility);
+bindSub('play', 'bendStrength', 'pl-bendstr', null, null);
+bindSub('play', 'curlReach', 'pl-curlreach', 'v-pl-curlreach', v => Math.round(v) + 'px');
+bindSub('play', 'pinchHold', 'pl-pinchhold', 'v-pl-pinchhold', v => v.toFixed(2) + 's');
+bindSub('play', 'clapEnabled', 'pl-clap', null, null);
+syncPlayVisibility();
+const applyFeel = patch => { Object.assign(S.play, patch); PM_BINDINGS.forEach(f => f()); syncPlayVisibility(); saveSettings(); };
+$('feel-open').onclick = () => applyFeel({ pluckMode: 'cross', curlThresh: 0, minSpeed: 1.8, bendStrength: false });
+$('feel-light').onclick = () => applyFeel({ pluckMode: 'state', curlThresh: 0.12, minSpeed: 0.6, bendStrength: true });
+$('feel-ctrl').onclick = () => applyFeel({ pluckMode: 'cross', curlThresh: 0.35, minSpeed: 1.0, bendStrength: true });
+$('reset-play').onclick = () => applyFeel(DEFAULT_PLAY);
+
+// Dynamic Modulation Maps UI
+let modMeterEls = [];
+function renderModMaps() {
+  const wrap = $('mod-rows');
+  wrap.innerHTML = '';
+  modMeterEls = [];
+  S.maps.forEach((m, idx) => {
+    const card = document.createElement('div');
+    card.className = 'map-card' + (m.on ? '' : ' off');
+    const top = document.createElement('div'); top.className = 'map-top';
+    const chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = m.on; chk.title = 'Enable / disable map';
+    chk.onchange = () => { m.on = chk.checked; card.classList.toggle('off', !m.on); saveSettings(); };
+    const mkSel = (opts, val, on) => {
+      const s = document.createElement('select');
+      opts.forEach(([k, label]) => s.add(new Option(label, k)));
+      s.value = val; s.onchange = () => { on(s.value); saveSettings(); };
+      return s;
+    };
+    const srcSel = mkSel(MOD_SOURCES, m.src, v => { m.src = v; });
+    const arrow = document.createElement('span'); arrow.className = 'arrow'; arrow.textContent = '→';
+    const dstSel = mkSel(MOD_TARGETS, m.dst, v => { m.dst = v; });
+    const del = document.createElement('button'); del.className = 'del-btn'; del.textContent = '✕'; del.title = 'Remove map';
+    del.onclick = () => { S.maps.splice(idx, 1); saveSettings(); renderModMaps(); };
+    top.append(chk, srcSel, arrow, dstSel, del);
+
+    const bot = document.createElement('div'); bot.className = 'map-bot';
+    const track = document.createElement('div'); track.className = 'meter-track';
+    const fill = document.createElement('i'); fill.className = 'meter-fill';
+    track.append(fill);
+    const rng = document.createElement('input'); rng.type = 'range'; rng.min = -1; rng.max = 1; rng.step = 0.05; rng.value = m.amt;
+    const val = document.createElement('span'); val.className = 'val'; val.textContent = Math.round(m.amt * 100) + '%';
+    rng.oninput = () => { m.amt = +rng.value; val.textContent = Math.round(m.amt * 100) + '%'; saveSettings(); };
+    bot.append(track, rng, val);
+    card.append(top, bot);
+    wrap.append(card);
+    modMeterEls.push({ m, fill });
+  });
+}
+$('mod-add').onclick = () => {
+  S.maps.push({ on: true, src: 'jaw', dst: 'brightness', amt: 0.8 });
+  saveSettings(); renderModMaps();
+};
+$('mod-reset').onclick = () => {
+  S.maps = DEFAULT_MAPS();
+  saveSettings(); renderModMaps();
+};
+
+syncCoreUI();
+renderModMaps();
+
+$('mode-btn').onclick = () => setEditMode(!editMode);
+$('b-edit').onclick = () => setEditMode(!editMode);
+$('b-undo').onclick = () => { const o = history.at(-1); if (o) remove(o); };
+$('b-clear').onclick = () => { strings.length = pads.length = history.length = 0; save(); };
+$('b-seed').onclick = () => seed();
+$('b-help').onclick = () => $('help').classList.toggle('hidden');
+
+// ─── instrument configs (save / load / export / import) ─────────────────────────────────────────────────
+const CFG_STORE_KEY = 'airstrings-configs';
+const BUILTIN_CONFIGS = {
+  'Default Harp & Drums': null,
+  'One-String Slide Guitar': {
+    version: 1, name: 'One-String Slide Guitar', W: 1280, H: 720,
+    strings: [{ a: { x: 240, y: 360 }, b: { x: 1040, y: 360 } }],
+    pads: [{ x: 640, y: 590, r: 58 }],
+    settings: { root: 2, scale: 'minor pentatonic', octave: 2, pitchFrom: 'length', sustain: 4.5, reverb: 0.35, fingers: 'index' },
+  },
+  'Pentatonic Vertical Harp': {
+    version: 1, name: 'Pentatonic Vertical Harp', W: 1280, H: 720,
+    strings: [0, 1, 2, 3, 4, 5, 6].map(i => ({
+      a: { x: 240 + i * 130, y: 140 + i * 18 },
+      b: { x: 240 + i * 130, y: 580 - i * 18 },
+    })),
+    pads: [],
+    settings: { root: 0, scale: 'major pentatonic', octave: 3, pitchFrom: 'length', sustain: 4.0, reverb: 0.45, fingers: 'all' },
+  },
+};
+
+function getSavedConfigs() {
+  const saved = store.get(CFG_STORE_KEY);
+  return saved && typeof saved === 'object' ? saved : {};
+}
+
+function captureConfig(name) {
+  return {
+    version: 2,
+    name: name || 'Untitled Instrument',
+    savedAt: new Date().toISOString(),
+    W, H,
+    strings: strings.map(s => ({ a: { x: Math.round(s.a.x), y: Math.round(s.a.y) }, b: { x: Math.round(s.b.x), y: Math.round(s.b.y) } })),
+    pads: pads.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), r: Math.round(p.r) })),
+    settings: {
+      root: S.root, scale: S.scale, octave: S.octave, pitchFrom: S.pitchFrom, sustain: S.sustain, reverb: S.reverb, fingers: S.fingers,
+      str: { ...S.str }, pad: { ...S.pad }, ball: { ...S.ball }, play: { ...S.play }, voc: { ...S.voc }, maps: S.maps.map(m => ({ ...m })),
+    },
+  };
+}
+
+function applyConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return false;
+  if (cfg.settings && typeof cfg.settings === 'object') {
+    for (const k of ['root', 'scale', 'octave', 'pitchFrom', 'sustain', 'reverb', 'fingers']) {
+      if (cfg.settings[k] !== undefined) S[k] = cfg.settings[k];
+    }
+    if (cfg.settings.str) Object.assign(S.str, DEFAULT_STR, cfg.settings.str);
+    if (cfg.settings.pad) Object.assign(S.pad, DEFAULT_PAD, cfg.settings.pad);
+    if (cfg.settings.ball) Object.assign(S.ball, DEFAULT_BALL, cfg.settings.ball);
+    if (cfg.settings.play) Object.assign(S.play, DEFAULT_PLAY, cfg.settings.play);
+    if (cfg.settings.voc) Object.assign(S.voc, DEFAULT_VOC, cfg.settings.voc);
+    if (Array.isArray(cfg.settings.maps)) S.maps = cfg.settings.maps.map(m => ({ on: m.on !== false, src: m.src || 'jaw', dst: m.dst || 'brightness', amt: Number.isFinite(+m.amt) ? +m.amt : 1 }));
+    syncCoreUI();
+    PM_BINDINGS.forEach(f => f());
+    syncPlayVisibility();
+    renderModMaps();
+    if (send) send.gain.value = S.reverb;
+    saveSettings();
+  }
+  const srcW = cfg.W > 0 ? cfg.W : W, srcH = cfg.H > 0 ? cfg.H : H;
+  const kx = W / srcW, ky = H / srcH, km = Math.min(W, H) / Math.min(srcW, srcH);
+  strings.length = pads.length = history.length = 0;
+  (cfg.strings || []).forEach(s => {
+    if (s?.a && s?.b) addString({ x: s.a.x * kx, y: s.a.y * ky }, { x: s.b.x * kx, y: s.b.y * ky }, true);
+  });
+  (cfg.pads || []).forEach(p => {
+    if (p && p.r > 0) addPad(p.x * kx, p.y * ky, p.r * km, true);
+  });
+  tuneAll(); save();
+  return true;
+}
+
+function refreshConfigList(selectName = null) {
+  const sel = $('cfg-list');
+  const saved = getSavedConfigs();
+  const prev = selectName || sel.value;
+  sel.innerHTML = '';
+  const ogSaved = document.createElement('optgroup'); ogSaved.label = 'Saved';
+  const savedNames = Object.keys(saved).sort();
+  savedNames.forEach(n => ogSaved.appendChild(new Option(n, 'saved:' + n)));
+  if (savedNames.length) sel.appendChild(ogSaved);
+  const ogBuilt = document.createElement('optgroup'); ogBuilt.label = 'Starters';
+  Object.keys(BUILTIN_CONFIGS).forEach(n => ogBuilt.appendChild(new Option(n, 'builtin:' + n)));
+  sel.appendChild(ogBuilt);
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function cfgMsg(t) { $('cfg-msg').textContent = t; }
+
+$('cfg-save').onclick = () => {
+  const name = ($('cfg-name').value || '').trim() || `Instrument ${Object.keys(getSavedConfigs()).length + 1}`;
+  const all = getSavedConfigs();
+  all[name] = captureConfig(name);
+  store.set(CFG_STORE_KEY, all);
+  $('cfg-name').value = name;
+  refreshConfigList('saved:' + name);
+  cfgMsg(`Saved "${name}" (${strings.length} strings, ${pads.length} pads)`);
+};
+$('cfg-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('cfg-save').click(); });
+
+$('cfg-load').onclick = () => {
+  const val = $('cfg-list').value || '';
+  if (val.startsWith('saved:')) {
+    const name = val.slice(6), cfg = getSavedConfigs()[name];
+    if (cfg && applyConfig(cfg)) { $('cfg-name').value = name; cfgMsg(`Loaded "${name}"`); }
+  } else if (val.startsWith('builtin:')) {
+    const name = val.slice(8), cfg = BUILTIN_CONFIGS[name];
+    if (cfg === null) { seed(); cfgMsg(`Loaded "${name}"`); }
+    else if (cfg && applyConfig(cfg)) { $('cfg-name').value = name; cfgMsg(`Loaded "${name}"`); }
+  }
+};
+
+$('cfg-del').onclick = () => {
+  const val = $('cfg-list').value || '';
+  if (!val.startsWith('saved:')) { cfgMsg('Built-in starters cannot be deleted.'); return; }
+  const name = val.slice(6), all = getSavedConfigs();
+  delete all[name];
+  store.set(CFG_STORE_KEY, all);
+  refreshConfigList();
+  cfgMsg(`Deleted "${name}"`);
+};
+
+$('cfg-export').onclick = () => {
+  const name = ($('cfg-name').value || '').trim() || 'airstrings-instrument';
+  const cfg = captureConfig(name);
+  const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-') + '.airstrings.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  cfgMsg(`Exported "${a.download}"`);
+};
+
+$('cfg-import').onclick = () => $('cfg-file').click();
+$('cfg-file').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const cfg = JSON.parse(await file.text());
+    if (!applyConfig(cfg)) throw new Error('Invalid config format');
+    const name = (cfg.name || file.name.replace(/\.airstrings\.json$|\.json$/i, '')).trim();
+    const all = getSavedConfigs();
+    all[name] = captureConfig(name);
+    store.set(CFG_STORE_KEY, all);
+    $('cfg-name').value = name;
+    refreshConfigList('saved:' + name);
+    cfgMsg(`Imported & saved "${name}"`);
+  } catch (err) {
+    cfgMsg('Import failed: ' + err.message);
+  }
+});
+
+refreshConfigList();
+
+async function begin(withCamera, filmKey) {
+  await initAudio();
+  $('start').style.display = 'none';
+  if (withCamera && !(await startCamera(filmKey))) { $('start').style.display = ''; $('go-cam').textContent = 'Try the camera again'; return; }
+  if (!withCamera) status('mouse: drag a string, shift-drag a pad, move across to pluck');
+}
+$('go-cam').onclick = () => begin(true);
+$('go-mouse').onclick = () => begin(false);
+$('film-pick').innerHTML = Object.entries(FILMS).map(([k, f]) => `<option value="${k}">${f.title}: ${f.note}</option>`).join('');
+$('go-film').onclick = () => begin(true, $('film-pick').value);
+
+// ─── drawing ────────────────────────────────────────────────────────────────────────────────────────────
+function resize() {
+  if (!(innerWidth > 0 && innerHeight > 0)) return;  // a hidden frame has no size yet
+  const kx = innerWidth / W, ky = innerHeight / H, km = Math.min(innerWidth, innerHeight) / Math.min(W, H);
+  W = innerWidth; H = innerHeight;
+  const dpr = devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if ((kx !== 1 || ky !== 1) && Number.isFinite(kx * ky * km)) {
+    strings.forEach(s => { s.a.x *= kx; s.a.y *= ky; s.b.x *= kx; s.b.y *= ky; });
+    pads.forEach(p => { p.x *= kx; p.y *= ky; p.r *= km; });
+    tuneAll(); save();
+  }
+}
+const hue = m => (((m % 12) + 12) % 12) * 30;
+function label(text, x, y, color) {
+  g.font = '600 12px system-ui, sans-serif'; const w = g.measureText(text).width + 10;
+  g.fillStyle = 'rgba(10,10,14,0.7)'; g.beginPath(); g.roundRect(x - w / 2, y - 9, w, 18, 9); g.fill();
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y + 0.5);
+}
+function drawString(s, now, held) {
+  const L = dist(s.a, s.b), nx = -(s.b.y - s.a.y) / (L || 1), ny = (s.b.x - s.a.x) / (L || 1);
+  const col = `hsl(${hue(s.midi)} 85% 68%)`;
+  let A = 0, age = 0;
+  if (s.hit) { age = (now - s.hit.t) / 1000; A = s.hit.vel * Math.min(46, L * 0.14) * Math.exp(-age * Math.max(1.6, 6.9 / s.hit.T60)); if (A < 0.2) A = 0; }   // exaggerated, so you can see it
+  const fv = 2.2 + clamp(s.midi - 36, 0, 48) * 0.05;   // a slowed-down stand-in for the string's frequency, so the eye can follow it
+  g.lineCap = 'round';
+  g.strokeStyle = col; g.lineWidth = 1.5 + 2.5 * (1 - s.damp) + (A ? 1 : 0);
+  g.shadowColor = col; g.shadowBlur = A ? 16 : held ? 10 : 4;
+  g.beginPath();
+  const pos = s.hit?.pos ?? 0.5, steps = A ? 120 : 1;
+  const amps = [];                                  // the first 8 modes: excited by where you plucked, the higher ones dying sooner
+  for (let n = 1; n <= 8; n++) amps.push(Math.sin(n * Math.PI * pos) / n * Math.exp(-age * n * (0.5 + 3 * s.damp)) * Math.cos(2 * Math.PI * fv * Math.sqrt(n) * n * age));
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    let d = 0; for (let n = 1; n <= 8; n++) d += amps[n - 1] * Math.sin(n * Math.PI * u);
+    d *= 1.4 * A;
+    const x = s.a.x + (s.b.x - s.a.x) * u + nx * d, y = s.a.y + (s.b.y - s.a.y) * u + ny * d;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.stroke(); g.shadowBlur = 0;
+  for (const e of [s.a, s.b]) { g.fillStyle = '#111'; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(e.x, e.y, 6, 0, 7); g.fill(); g.stroke(); }
+  const m = mid(s.a, s.b), side = ny > 0 ? -1 : 1;
+  label(noteName(s.midi), m.x + nx * 18 * side, m.y + ny * 18 * side, col);
+}
+const RING = [0, 1, 2, 0, 3, 1, 4, 2];               // the drum head's modes, by how many times they wave around the rim (0: the whole head breathes)
+function drawPad(p, now, held) {
+  const col = `hsl(${hue(p.midi)} 75% 62%)`, m = MATERIAL[p.mat];
+  let k = 0, age = 9;
+  if (p.hit) { age = (now - p.hit.t) / 1000; k = p.hit.vel * Math.exp(-age * 5 / Math.max(0.4, p.hit.T)); }
+  const outline = scale => {                        // the rim, wobbling in the modes the hit excited, aimed where it landed
+    g.beginPath();
+    const live = p.hit && age < 4, h = p.hit || {}, amps = [];
+    if (live) m.modes.slice(0, 8).forEach((ratio, i) => {
+      const a = (i === 0 ? 1 - 0.55 * h.r : (0.25 + 0.75 * h.r) / (i + 1) ** 0.4) * Math.exp(-age * (1.4 + 0.8 * i) / Math.max(0.5, Math.min(2, h.T)));
+      amps.push([RING[i], a * Math.cos(2 * Math.PI * 2.2 * Math.sqrt(ratio) * age)]);
+    });
+    for (let j = 0; j <= 96; j++) {
+      const th = j / 96 * 2 * Math.PI;
+      let d = 0; for (const [ring, a] of amps) d += a * Math.cos(ring * (th - h.angle));
+      const r = p.r * scale * (1 + (live ? 0.22 * h.vel * d : 0));
+      j ? g.lineTo(p.x + r * Math.cos(th), p.y + r * Math.sin(th)) : g.moveTo(p.x + r * Math.cos(th), p.y + r * Math.sin(th));
+    }
+  };
+  g.fillStyle = `hsl(${hue(p.midi)} 70% 50% / ${0.14 + 0.45 * k})`;
+  g.strokeStyle = col; g.lineWidth = held ? 3 : 2; g.shadowColor = col; g.shadowBlur = 6 + 24 * k;
+  outline(1); g.fill(); g.stroke(); g.shadowBlur = 0;
+  if (p.mat === 'glass' || p.mat === 'bell') { g.lineWidth = 1; outline(0.82); g.stroke(); }
+  if (p.mat === 'drum') { g.lineWidth = 1; g.setLineDash([3, 5]); outline(0.9); g.stroke(); g.setLineDash([]); }
+  if (age < 0.6) { g.strokeStyle = `hsl(${hue(p.midi)} 90% 75% / ${1 - age / 0.6})`; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + age * 1.2), 0, 7); g.stroke(); }
+  label(noteName(p.midi) + ' · ' + p.mat, p.x, p.y, col);
+}
+function drawLines(pts, conns, color, width) {
+  if (!pts || !conns) return;
+  g.strokeStyle = color; g.lineWidth = width; g.beginPath();
+  for (const c of conns) { const a = pts[c.start], b = pts[c.end]; if (a && b) { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); } }
+  g.stroke();
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (camera && video.videoWidth) {
+    const s = Math.max(W / video.videoWidth, H / video.videoHeight);
+    fit = { dw: video.videoWidth * s, dh: video.videoHeight * s }; fit.ox = (W - fit.dw) / 2; fit.oy = (H - fit.dh) / 2;
+    if (handsTask && video.currentTime !== frame.vt) {
+      frame.vt = video.currentTime;
+      try {
+        updateHands(handsTask.detectForVideo(video, now), now);
+        if (faceTask && S.face && (frame.n = (frame.n || 0) + 1) % 2 === 0) updateFace(faceTask.detectForVideo(video, now), now);
+        if (poseTask && S.skeleton === 'full') posePts = poseTask.detectForVideo(video, now).landmarks?.[0]?.map(toScreen) || null;
+        if (statusText === 'show both hands' && hands[0].present && hands[1].present) status('pinch with both hands and pull apart');
+      } catch (e) { console.warn(e); }
+    }
+  }
+  applyModulation(now);
+  stepBalls(now, Math.min(0.033, (now - (frame.last || now)) / 1000)); frame.last = now;
+  g.fillStyle = '#0c0c0f'; g.fillRect(0, 0, W, H);
+  if (camera && video.videoWidth && S.mirror > 0) {   // the mirror
+    g.save(); g.globalAlpha = S.mirror;
+    if (film) g.drawImage(video, fit.ox, fit.oy, fit.dw, fit.dh);
+    else { g.translate(fit.ox + fit.dw, fit.oy); g.scale(-1, 1); g.drawImage(video, 0, 0, fit.dw, fit.dh); }
+    g.restore();
+    g.fillStyle = 'rgba(8,8,12,0.38)'; g.fillRect(0, 0, W, H);
+  }
+  const held = new Set([...hands.map(h => h.grab?.obj), mouse.grab?.obj].filter(Boolean));
+  const grabbing = hands.some(h => h.grab) || (mouse.grab && mouse.moved);
+  const placingPad = heart.progress > 0 || draft?.pad || [...held].some(o => pads.includes(o));
+  if (placingPad) {                                 // pads: height chooses the material
+    g.font = '12px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    MATS.forEach((m, i) => { const y = H * i / MATS.length; g.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.06)'; g.fillRect(0, y, W, H / MATS.length); g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillText(m, 12, y + H / MATS.length / 2); });
+  }
+  if (grabbing) {                                   // the bin
+    const t = TRASH(), over = [...hands.filter(h => h.grab).map(h => h.pinchPt), mouse.grab && mouse.moved ? mouse.p : null].some(p => p && inTrash(p));
+    g.fillStyle = over ? 'rgba(200,102,79,0.55)' : 'rgba(200,102,79,0.2)'; g.beginPath(); g.arc(t.x, t.y, t.r, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.font = '600 20px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('✕', t.x, t.y + 1);
+  }
+  pads.forEach(p => {
+    g.save();
+    if (editMode && p !== editFocus) g.globalAlpha = 0.25;
+    drawPad(p, now, held.has(p));
+    g.restore();
+  });
+  drawBalls(now);
+  if (MIDI.aimShown && now - MIDI.aimShown < 1200) {   // where a MIDI-thrown ball will go
+    const c = center(), a = 1 - (now - MIDI.aimShown) / 1200;
+    g.strokeStyle = `rgba(242,193,78,${a})`; g.lineWidth = 3; g.beginPath(); g.moveTo(c.x, c.y);
+    g.lineTo(c.x + 70 * Math.cos(MIDI.aim), c.y + 70 * Math.sin(MIDI.aim)); g.stroke();
+  }
+  strings.forEach(s => {
+    g.save();
+    if (editMode && s !== editFocus) g.globalAlpha = 0.25;
+    drawString(s, now, held.has(s));
+    g.restore();
+  });
+  if (draft) {
+    if (draft.pad) { g.strokeStyle = 'rgba(242,193,78,0.8)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(draft.a.x, draft.a.y, dist(draft.a, draft.b), 0, 7); g.stroke(); g.setLineDash([]); }
+    else { const pre = { a: draft.a, b: draft.b }; tuneString(pre); g.setLineDash([8, 6]); drawString(pre, now, true); g.setLineDash([]); }
+  }
+  if (heart.progress > 0 && heart.c) {              // the ring filling up while it is held
+    g.strokeStyle = 'rgba(242,193,78,0.9)'; g.lineWidth = 4;
+    g.beginPath(); g.arc(heart.c.x, heart.c.y, Math.max(24, heart.r), -Math.PI / 2, -Math.PI / 2 + heart.progress * 2 * Math.PI); g.stroke();
+  }
+  if (S.skeleton === 'full') {
+    drawLines(posePts, M?.PoseLandmarker?.POSE_CONNECTIONS, 'rgba(255,255,255,0.35)', 2);
+    if (face.present && M) for (const k of ['FACE_LANDMARKS_FACE_OVAL', 'FACE_LANDMARKS_LIPS', 'FACE_LANDMARKS_LEFT_EYE', 'FACE_LANDMARKS_RIGHT_EYE', 'FACE_LANDMARKS_LEFT_EYEBROW', 'FACE_LANDMARKS_RIGHT_EYEBROW'])
+      drawLines(face.pts, M.FaceLandmarker[k], 'rgba(242,193,78,0.5)', 1.2);
+  }
+  hands.forEach(h => {
+    if (!h.present) return;
+    if (S.skeleton !== 'off') drawLines(h.pts, M?.HandLandmarker?.HAND_CONNECTIONS, 'rgba(255,255,255,0.45)', 2);
+    const showCurl = !editMode && (S.play.curlThresh > 0.005 || S.play.pluckMode !== 'cross');
+    for (const tip of TIP_SETS[S.fingers]) {
+      const pt = h.pts[tip];
+      g.fillStyle = editMode ? '#f2c14e' : '#fff'; g.beginPath(); g.arc(pt.x, pt.y, 4, 0, 7); g.fill();
+      if (showCurl) {
+        const c = h.curl[tip] || 0, armed = h.armedCurl[tip];
+        g.strokeStyle = c >= S.play.curlThresh ? '#6dd3b3' : armed ? 'rgba(242,193,78,0.85)' : 'rgba(255,255,255,0.28)';
+        g.lineWidth = 2;
+        g.beginPath(); g.arc(pt.x, pt.y, 9, -Math.PI / 2, -Math.PI / 2 + c * Math.PI * 2); g.stroke();
+      }
+    }
+    if (showCurl && h.curlTarget) {
+      g.strokeStyle = 'rgba(109,211,179,0.75)'; g.lineWidth = 2; g.setLineDash([3, 3]);
+      g.beginPath(); g.arc(h.curlTarget.x, h.curlTarget.y, 11, 0, 7); g.stroke(); g.setLineDash([]);
+    }
+    if (editMode) {
+      const close = clamp((0.7 - h.pd) / 0.42), p = h.pinchPt;   // pinch-to-drag ring (Edit Mode)
+      if (close > 0) {
+        g.strokeStyle = h.pinch ? '#f2c14e' : `rgba(242,193,78,${0.25 + 0.5 * close})`; g.lineWidth = 2;
+        g.beginPath(); g.arc(p.x, p.y, 14 - 6 * close, 0, 7); g.stroke();
+        if (h.pinch) { g.fillStyle = 'rgba(242,193,78,0.5)'; g.fill(); }
+        if (!h.pinch) { const hit = hitTest(p, Math.max(22, h.scale * 0.35)); if (hit) { const q = hit.kind === 'end' ? hit.obj[hit.end] : hit.kind === 'pad' ? hit.obj : p; g.strokeStyle = '#fff'; g.setLineDash([3, 3]); g.beginPath(); g.arc(q.x, q.y, 16, 0, 7); g.stroke(); g.setLineDash([]); } }
+      }
+    } else if (h.holdProgress > 0.04 && h.pinchPt) {
+      const { x, y } = h.pinchPt, r = 18;
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#f2c14e'; g.lineWidth = 3.5;
+      g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + h.holdProgress * Math.PI * 2); g.stroke();
+    } else if (h.grab && h.pinchPt) {
+      g.fillStyle = 'rgba(242,193,78,0.55)'; g.strokeStyle = '#f2c14e'; g.lineWidth = 2;
+      g.beginPath(); g.arc(h.pinchPt.x, h.pinchPt.y, 10, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+  });
+  if (twoPinch.progress > 0.04 && hands[0].pinchPt && hands[1].pinchPt) {  // 2s two-hand pinch rings (no labels)
+    for (const p of [hands[0].pinchPt, hands[1].pinchPt]) {
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3.5;
+      g.beginPath(); g.arc(p.x, p.y, 22, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#f2c14e'; g.lineWidth = 4;
+      g.beginPath(); g.arc(p.x, p.y, 22, -Math.PI / 2, -Math.PI / 2 + twoPinch.progress * Math.PI * 2); g.stroke();
+    }
+  }
+  // Live meters in Maps tab and Play tab
+  const liveAny = (S.face && face.present) || hands[0].present || hands[1].present;
+  const badge = $('maps-live-badge');
+  if (badge) { badge.textContent = liveAny ? 'live' : 'idle'; badge.classList.toggle('live', liveAny); }
+  for (const { m, fill } of modMeterEls) {
+    fill.style.width = (m.on ? clamp(signals[m.src] || 0) * 100 : 0) + '%';
+  }
+  const c0 = hands[0].present ? clamp(hands[0].curl[8] || 0) : 0;
+  const c1 = hands[1].present ? clamp(hands[1].curl[8] || 0) : 0;
+  const cm0 = $('curl-meter-0'), cm1 = $('curl-meter-1'), cTxt = $('curl-val-txt'), cLbl = $('curl-lbl-txt'), cBadge = $('curl-live-badge');
+  if (cm0) cm0.style.width = (c0 * 100) + '%';
+  if (cm1) cm1.style.width = (c1 * 100) + '%';
+  const s0 = hands[0].present ? (hands[0].side || 'H1') : 'H1';
+  const s1 = hands[1].present ? (hands[1].side || 'H2') : 'H2';
+  if (cLbl) cLbl.innerHTML = `<b>Live bend</b> (${s0} / ${s1})`;
+  if (cTxt) cTxt.textContent = Math.round(c0 * 100) + '% / ' + Math.round(c1 * 100) + '%';
+  if (cBadge) {
+    const hLive = hands[0].present || hands[1].present;
+    cBadge.textContent = hLive ? 'live' : 'idle';
+    cBadge.classList.toggle('live', hLive);
+  }
+}
+
+if (innerHeight < 700 || innerWidth < 840) { $('panel').classList.add('collapsed'); $('panel-toggle').textContent = 'Show'; }
+resize(); load();
+addEventListener('resize', resize);
+addEventListener('load', resize);
+requestAnimationFrame(frame);
+window.__hs = { strings, pads, hands, balls, throwBall, MIDI, onMidi, S, MOD, signals, pluck, strike, face, updateHands, get fit() { return fit; } };   // for poking at it from the console
+</script>
+</body>
+</html>

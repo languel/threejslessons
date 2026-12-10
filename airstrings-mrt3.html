@@ -1,0 +1,1615 @@
+<!doctype html>
+<!--
+  Strings in the Air: a standalone Web Audio + MediaPipe instrument (part of the Web Audio lesson, examples/lessons/webaudio).
+  See yourself in a mirror; pinch with both hands and pull to stretch a Karplus–Strong string between them; join thumbs and
+  index fingers (a ring, a heart) to make a struck pad. Swipe a fingertip across a string to pluck it, poke a pad to hit it,
+  pinch one to move it, clap to throw a ball that bounces off everything it plays. Every pitch comes from where the thing is, snapped to a scale you choose. The face modulates:
+  mouth → brightness, brows → reverb, smile → vibrato, eyes closed → long sustain.
+  One file, no build: MediaPipe Tasks Vision from jsDelivr, models from Google's storage, the sound in plain Web Audio.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strings in the Air × Magenta 3 RT</title>
+<style>
+  :root { --ink: #eee8dc; --dim: #9a958c; --accent: #f2c14e; --warm: #c8664f; --panel: rgba(18, 18, 22, 0.82); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0c0f; color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  video { position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: #2a2a30; border: 1px solid #44444c; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--warm); border-color: var(--warm); color: #fff; font-weight: 600; }
+  select { background: #222228; border: 1px solid #44444c; border-radius: 5px; padding: 2px 4px; }
+  #start { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #23202a, #0c0c0f 70%); z-index: 10; padding: 16px; }
+  #start .card { max-width: 560px; }
+  #start h1 { font-size: 34px; margin: 0 0 6px; font-weight: 650; letter-spacing: -0.01em; }
+  #start p { color: var(--dim); margin: 0 0 12px; }
+  #start .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  #start .film { margin-top: 10px; align-items: center; color: var(--dim); font-size: 14px; }
+  #start .film select { max-width: 100%; }
+  #credit { position: fixed; right: 12px; bottom: 10px; font: 11px system-ui, sans-serif; color: rgba(255,255,255,0.55); pointer-events: auto; z-index: 3; }
+  #credit a { color: inherit; }
+  #start .err { color: var(--warm); min-height: 1.4em; margin-top: 10px; }
+  #panel { position: fixed; top: 12px; right: 12px; width: 270px; max-width: calc(100vw - 24px); background: var(--panel); border: 1px solid #333; border-radius: 10px; padding: 8px 12px; z-index: 5; backdrop-filter: blur(6px); }
+  #panel summary { cursor: pointer; font-weight: 600; list-style: none; }
+  #panel { max-height: calc(100vh - 24px); overflow-y: auto; }
+  #midi { border-top: 1px solid #333; margin-top: 8px; padding-top: 6px; }
+  .mon { font-size: 12px; color: var(--dim); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .mon.warn { color: var(--warm); }
+  #mapper { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,0.6); display: grid; place-items: center; padding: 16px; }
+  #mapper[hidden] { display: none; }
+  #mapper .sheet { background: #17171b; border: 1px solid #3a3a42; border-radius: 12px; padding: 16px 18px; width: min(860px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+  #mapper h2 { margin: 0 0 6px; font-size: 18px; }
+  #mapper p { color: var(--dim); font-size: 13px; margin: 6px 0; }
+  #mapper p.small { font-size: 12px; }
+  #mapper table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  #mapper th { text-align: left; color: var(--dim); font-weight: 500; padding: 4px; }
+  #mapper td { padding: 3px 4px; }
+  #mapper td.map-help { color: var(--dim); font-size: 11.5px; padding: 0 4px 8px; border-bottom: 1px solid #2a2a30; }
+  #mapper input[type=number] { width: 72px; background: #222228; border: 1px solid #44444c; border-radius: 5px; padding: 2px 4px; }
+  #mapper input:disabled { opacity: 0.35; }
+  #mapper td button { padding: 2px 8px; margin-right: 4px; }
+  #mapper textarea { width: 100%; background: #111; color: var(--ink); border: 1px solid #44444c; border-radius: 6px; font: 12px ui-monospace, Menlo, monospace; margin-top: 6px; }
+  #mapper .btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  #map-err { color: var(--dim); font-size: 12px; }
+  #panel summary::-webkit-details-marker { display: none; }
+  #panel summary::after { content: ' ▾'; color: var(--dim); }
+  #panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; color: var(--dim); }
+  #panel input[type=range] { width: 120px; accent-color: var(--accent); }
+  #panel .btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  #panel .map { font-size: 12px; color: var(--dim); border-top: 1px solid #333; margin-top: 8px; padding-top: 6px; }
+  #panel .map b { color: var(--ink); font-weight: 600; }
+  #hud { position: fixed; top: 12px; left: 12px; z-index: 5; pointer-events: none; }
+  #hud .title { font-weight: 650; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+  #hud .back { pointer-events: auto; color: var(--dim); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+  #hud .back:hover { color: var(--accent); }
+  #mode-btn { pointer-events: auto; font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; padding: 3px 10px; border-radius: 999px; background: #22222c; border: 1px solid #444452; color: var(--ink); cursor: pointer; }
+  #mode-btn.edit { background: rgba(242, 193, 78, 0.2); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 12px rgba(242, 193, 78, 0.25); }
+  #edit-frame { position: fixed; inset: 0; pointer-events: none; z-index: 4; border: 3px solid transparent; transition: border-color 0.2s; }
+  #edit-frame.on { border-color: rgba(242, 193, 78, 0.55); }
+  #status { color: var(--dim); font-size: 13px; }
+  #face { margin-top: 8px; font-size: 12px; color: var(--dim); display: none; }
+  #face .m { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  #face .bar { width: 70px; height: 5px; background: #333; border-radius: 3px; overflow: hidden; }
+  #face .bar i { display: block; height: 100%; background: var(--accent); width: 0; }
+  #face .on { color: var(--accent); }
+  #help { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 5; background: var(--panel); border: 1px solid #333; border-radius: 10px; padding: 8px 14px; font-size: 12.5px; color: var(--dim); max-width: min(760px, calc(100vw - 24px)); }
+  #help b { color: var(--ink); font-weight: 600; }
+  #help.hidden { display: none; }
+  #mrt-panel { position: fixed; left: 12px; bottom: 56px; width: 310px; max-width: calc(100vw - 24px); background: var(--panel); border: 1px solid #3c3a46; border-radius: 10px; padding: 10px 12px; z-index: 6; backdrop-filter: blur(8px); font-size: 13px; }
+  #mrt-panel summary { cursor: pointer; font-weight: 650; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #mrt-panel .dot { width: 8px; height: 8px; border-radius: 50%; background: #666; display: inline-block; margin-right: 6px; }
+  #mrt-panel .dot.live { background: #52d17c; box-shadow: 0 0 8px #52d17c; }
+  #mrt-panel .dot.connecting { background: var(--accent); }
+  #mrt-panel .dot.error { background: var(--warm); }
+  #mrt-panel .mrt-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+  #mrt-panel input[type="text"] { flex: 1; background: #1a1a22; border: 1px solid #44444c; border-radius: 6px; padding: 5px 8px; font-size: 12.5px; }
+  #mrt-panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--dim); }
+  #mrt-panel label input[type="range"] { width: 130px; }
+  #mrt-panel .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+  #mrt-panel .chip { font-size: 11px; padding: 3px 7px; border-radius: 999px; background: #23232c; border: 1px solid #3c3c46; color: var(--ink); cursor: pointer; }
+  #mrt-panel .chip:hover, #mrt-panel .chip.active { border-color: var(--accent); color: var(--accent); }
+  #mrt-panel .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  #mrt-panel .mbar { height: 5px; background: #26262f; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  #mrt-panel .mbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.12s linear; }
+  #mrt-panel .mbar.out i { background: #52d17c; }
+  #mrt-panel .meta { font-size: 11px; color: var(--dim); margin-top: 6px; display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+  @media (max-width: 640px) { #help { font-size: 11.5px; } #panel { width: auto; left: 12px; top: auto; bottom: 12px; } #help { bottom: auto; top: 70px; } #mrt-panel { top: 64px; bottom: auto; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<video id="v" playsinline muted></video>
+
+<div id="start"><div class="card">
+  <p style="margin-bottom:10px;font-size:13px;"><a href="index.html" style="color:var(--dim);text-decoration:none;">← Back to Three.js lessons</a></p>
+  <h1>Strings in the Air <span style="color:var(--accent);font-weight:500;">× Magenta 3 RT</span></h1>
+  <p>A mirror you can play—now accompanied in real time by Google’s <b>Magenta RealTime 3</b> running locally on Apple Silicon. Stretch plucked strings between your hands, form rings for drums and bells, and clap to launch bouncing balls; MRT3 listens to your playing and improvises bass, drums, or ensemble parts live.</p>
+  <p>Every note stays in tune to your scale. Use headphones or speakers—because your Web Audio harp streams directly into MRT3 over a local bridge, there is zero microphone feedback.</p>
+  <div class="row"><button class="primary" id="go-cam">Start with camera</button><button id="go-mouse">Mouse only</button></div>
+  <div class="row film"><span>No camera? Play along with a film:</span><select id="film-pick"></select><button id="go-film">Play the film</button></div>
+  <div class="err" id="err"></div>
+</div></div>
+
+<div id="edit-frame"></div>
+<div id="credit" hidden></div>
+<div id="hud">
+  <div class="title"><a class="back" href="index.html" title="Back to all lessons">← Lessons</a> Strings in the Air <button id="mode-btn" title="Toggle Edit Mode (E key, Esc to exit)">PLAY MODE</button></div>
+  <div id="status"></div>
+  <div id="face">
+    <div class="m"><span>mouth</span><span class="bar"><i id="f-jaw"></i></span><span>brightness</span></div>
+    <div class="m"><span>brows</span><span class="bar"><i id="f-brow"></i></span><span>reverb</span></div>
+    <div class="m"><span>smile</span><span class="bar"><i id="f-smile"></i></span><span>vibrato</span></div>
+    <div class="m" id="f-eyes">eyes closed → long sustain</div>
+  </div>
+</div>
+
+<details id="panel" open>
+  <summary>Tuning and view</summary>
+  <label>Key <select id="s-root"></select></label>
+  <label>Scale <select id="s-scale"></select></label>
+  <label>Register <input id="s-octave" type="range" min="1" max="5" step="1"></label>
+  <label>Pitch from <select id="s-pitchFrom"><option value="height">height (length: octave)</option><option value="length">length (height: octave)</option></select></label>
+  <label>Sustain <input id="s-sustain" type="range" min="0.6" max="8" step="0.1"></label>
+  <label>Reverb <input id="s-reverb" type="range" min="0" max="1" step="0.01"></label>
+  <label>Pluck with <select id="s-fingers"><option value="index">index fingers</option><option value="all">all fingertips</option></select></label>
+  <label>Mirror <input id="s-mirror" type="range" min="0" max="1" step="0.01"></label>
+  <label>Skeleton <select id="s-skeleton"><option value="off">off</option><option value="hands">hands</option><option value="full">hands, face, body</option></select></label>
+  <label>Face modulates <input id="s-face" type="checkbox"></label>
+  <details id="configs" open><summary>Instruments (save / load)</summary>
+    <div class="btns" style="margin-top:6px;">
+      <input id="cfg-name" type="text" placeholder="Instrument name…" style="flex:1;min-width:0;background:#1a1a22;border:1px solid #44444c;border-radius:6px;padding:4px 7px;font-size:12px;">
+      <button id="cfg-save">Save</button>
+    </div>
+    <div class="btns" style="margin-top:6px;">
+      <select id="cfg-list" style="flex:1;min-width:0;"></select>
+      <button id="cfg-load">Load</button>
+      <button id="cfg-del" title="Delete selected saved instrument">✕</button>
+    </div>
+    <div class="btns" style="margin-top:6px;">
+      <button id="cfg-export" style="flex:1;">Export .json</button>
+      <button id="cfg-import" style="flex:1;">Import .json</button>
+      <input id="cfg-file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div class="mon" id="cfg-msg"></div>
+  </details>
+  <details id="midi"><summary>MIDI</summary>
+    <div class="btns"><button id="m-enable">Enable MIDI</button><button id="m-edit">Edit map…</button></div>
+    <label>In <select id="m-in"></select></label>
+    <label>In channel <select id="m-inch"></select></label>
+    <label>Out <select id="m-out"></select></label>
+    <label>Strings out on ch <select id="m-outch"></select></label>
+    <label>Pads out on ch <select id="m-padch"></select></label>
+    <label>Play sound here <input id="m-local" type="checkbox"></label>
+    <label>Send notes out <input id="m-send" type="checkbox"></label>
+    <label>Send face as CC <input id="m-face" type="checkbox"></label>
+    <div class="mon" id="m-mon">MIDI is off</div>
+    <div class="mon warn" id="m-warn"></div>
+  </details>
+  <div class="btns"><button id="b-edit">Edit mode</button><button id="b-undo">Undo last</button><button id="b-clear">Clear</button><button id="b-seed">Example</button><button id="b-help">Help</button></div>
+  <div class="map">
+    <b>Strings</b>: height → note on the scale, length → octave (shorter is higher; swap in “Pitch from”), angle → tone (level: bright steel, upright: dark nylon), left–right → stereo, where you pluck → timbre.<br>
+    <b>Pads</b>: size → note (bigger is lower), height → material (glass, bell, vibes, marimba, drum from top to bottom), where you hit → centre is pure, edge is ringing.
+  </div>
+</details>
+
+<div id="mapper" hidden><div class="sheet">
+  <h2>MIDI map</h2>
+  <p>Each row turns notes or a controller (CC) into something the instrument does. Notes use the first row that matches; a controller drives every row with its number. <b>Learn</b>, then play a key or move a control, to fill a row. For notes the two numbers are the range of notes; for a CC they are the range it is scaled to.</p>
+  <div class="btns"><select id="map-preset"></select><button id="map-load">Load preset</button><button id="map-add">Add row</button></div>
+  <table><thead><tr><th>From</th><th>Ch</th><th>CC #</th><th>Does</th><th>Min / low</th><th>Max / high</th><th></th></tr></thead><tbody id="map-rows"></tbody></table>
+  <details><summary>As JSON (copy, edit, paste back)</summary>
+    <textarea id="map-json" rows="8" spellcheck="false"></textarea>
+    <div class="btns"><button id="map-apply">Use this JSON</button><button id="map-copy">Copy</button><span id="map-err"></span></div>
+  </details>
+  <p class="small"><b>ForgeRing</b> (github.com/languel/forgering): in Ring Studio set the MIDI output to a virtual port (macOS: Audio MIDI Setup › Window › Show MIDI Studio › IAC Driver › “Device is online”), channel 1, and here choose that port as In and load the ForgeRing preset: X (CC 20) strums, Y (CC 21) brightens, Z (CC 22) aims, a gesture (CC 24) throws a ball, heart rate (CC 23) adds vibrato, gesture notes 60–75 hit the pads. To play another synth instead, untick “Play sound here”, tick “Send notes out”, and choose its port as Out.</p>
+  <div class="btns"><button class="primary" id="map-close">Done</button></div>
+</div></div>
+
+<details id="mrt-panel" open>
+  <summary>
+    <span><i class="dot" id="mrt-dot"></i>Magenta 3 RT Bandmate</span>
+    <span id="mrt-step" style="font-weight:400;font-size:11px;color:var(--dim);">offline</span>
+  </summary>
+  <div class="mrt-row">
+    <button class="primary" id="mrt-toggle" style="flex:1;">Connect & Jam</button>
+    <button id="mrt-reset" title="Clear MRT3 musical memory">Reset</button>
+  </div>
+  <div class="mrt-row">
+    <input id="mrt-prompt" type="text" value="upright jazz bass and brushed drums" placeholder="Style prompt (e.g. cello, funk bass...)">
+    <button id="mrt-apply">Set</button>
+  </div>
+  <div class="chips" id="mrt-chips">
+    <button class="chip active" data-prompt="upright jazz bass and brushed drums" data-role="bass+drums">Jazz Trio</button>
+    <button class="chip" data-prompt="lo-fi hip hop drums and warm rhodes" data-role="drums+other">Lo-Fi Beat</button>
+    <button class="chip" data-prompt="warm cello and lush orchestral strings" data-role="other">Cello & Strings</button>
+    <button class="chip" data-prompt="funk slap bass and tight pocket drums" data-role="bass+drums">Funk Pocket</button>
+    <button class="chip" data-prompt="taiko drums and ambient synth pad" data-role="drums+other">Taiko Ambient</button>
+    <button class="chip" data-prompt="dub techno sub bass and rimshot groove" data-role="bass+drums">Dub Groove</button>
+  </div>
+  <label>Role
+    <select id="mrt-role">
+      <option value="bass+drums" selected>bass + drums</option>
+      <option value="bass">bass</option>
+      <option value="drums">drums</option>
+      <option value="other">other (melody/harmony)</option>
+      <option value="bass+other">bass + other</option>
+      <option value="drums+other">drums + other</option>
+      <option value="bass+drums+other">full band (all)</option>
+    </select>
+  </label>
+  <label>Bandmate level <input id="mrt-wet" type="range" min="0" max="1.5" step="0.02" value="0.9"></label>
+  <label>Input drive (dB) <input id="mrt-gain" type="range" min="-6" max="24" step="1" value="6"></label>
+  <label>Follow my harp <input id="mrt-cfga" type="range" min="0" max="2.5" step="0.05" value="0.7"></label>
+  <label>Style pull <input id="mrt-cfgm" type="range" min="0" max="3.0" step="0.05" value="1.4"></label>
+  <label>Smooth buffer
+    <select id="mrt-cushion">
+      <option value="3">120 ms (tight)</option>
+      <option value="4" selected>160 ms (balanced)</option>
+      <option value="6">240 ms (extra smooth)</option>
+    </select>
+  </label>
+  <label>Face steers AI <input id="mrt-face" type="checkbox"></label>
+  <div class="meters">
+    <div>Harp → MRT3 <span id="mrt-indb">--</span><div class="mbar"><i id="mrt-inbar"></i></div></div>
+    <div>MRT3 → Out <span id="mrt-outdb">--</span><div class="mbar out"><i id="mrt-outbar"></i></div></div>
+  </div>
+  <div class="meta">
+    <span id="mrt-status">Start audio, then click Connect & Jam</span>
+  </div>
+</details>
+
+<div id="help">
+  <b>Play</b>: swipe to pluck · poke/click pad to hit · click string to pluck · <b>one-hand pinch (~0.75s)</b> on an end or string → bend/move while playing · <b>two-hand pinch (2s)</b> → new string &amp; Edit mode (solos it).<br>
+  <b>Mouse</b>: drag empty space → new string (shift-drag → pad) · drag endpoint → tune/move · click string/pad → play · <b>E / Esc</b> toggles Edit mode · H hides this.
+</div>
+
+<script type="module">
+// ─── setup ──────────────────────────────────────────────────────────────────────────────────────────────
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
+const MODELS = {
+  hands: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+  face: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+  pose: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+};
+const $ = id => document.getElementById(id);
+const cv = $('c'), g = cv.getContext('2d'), video = $('v');
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+const remap = (v, a, b) => clamp((v - a) / (b - a));
+const store = {                                     // per-viewer conveniences only; the page works without it
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+// ─── tuning ─────────────────────────────────────────────────────────────────────────────────────────────
+const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const SCALES = {
+  'major pentatonic': [0, 2, 4, 7, 9], 'minor pentatonic': [0, 3, 5, 7, 10], 'major': [0, 2, 4, 5, 7, 9, 11],
+  'natural minor': [0, 2, 3, 5, 7, 8, 10], 'dorian': [0, 2, 3, 5, 7, 9, 10], 'mixolydian': [0, 2, 4, 5, 7, 9, 10],
+  'harmonic minor': [0, 2, 3, 5, 7, 8, 11], 'hirajoshi': [0, 2, 3, 7, 8], 'in-sen': [0, 1, 5, 7, 10],
+  'whole tone': [0, 2, 4, 6, 8, 10], 'chromatic': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+};
+const S = Object.assign({ root: 2, scale: 'minor pentatonic', octave: 3, pitchFrom: 'height', sustain: 3.5, reverb: 0.3,
+  fingers: 'index', mirror: 0.85, skeleton: 'hands', face: true }, store.get('hand-strings-settings') || {});
+const mtof = m => 440 * 2 ** ((m - 69) / 12);
+const noteName = m => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+function degreeToMidi(deg, oct) {                   // the deg-th note of the scale, counted up from the root in octave oct
+  const sc = SCALES[S.scale], n = sc.length;
+  return 12 * (oct + 1 + Math.floor(deg / n)) + S.root + sc[((deg % n) + n) % n];
+}
+
+let W = innerWidth || 1280, H = innerHeight || 720;
+const strings = [], pads = [];
+let nextId = 1;
+const MATS = ['glass', 'bell', 'vibes', 'marimba', 'drum'];
+const MATERIAL = {                                  // mode frequency ratios and how long the lowest one rings (s)
+  glass: { modes: [1, 2.32, 4.25, 6.63, 9.38], ring: 3.2 },
+  bell: { modes: [0.5, 1, 1.183, 1.506, 2, 2.514, 2.662, 3.011], ring: 4.5 },
+  vibes: { modes: [1, 2.756, 5.404, 8.933], ring: 2.6 },
+  marimba: { modes: [1, 3.93, 9.97], ring: 1.0 },
+  drum: { modes: [1, 1.594, 2.136, 2.296, 2.653, 2.918], ring: 0.55, drop: true }
+};
+
+function tuneString(s) {
+  const mx = (s.a.x + s.b.x) / 2, my = (s.a.y + s.b.y) / 2, L = dist(s.a, s.b) / Math.hypot(W, H);
+  const n = SCALES[S.scale].length, span = 2 * n + 1;       // two octaves of the scale, and the root on top
+  const h = clamp(1 - my / H, 0, 0.999), l = clamp((L - 0.06) / 0.5, 0, 0.999);
+  let deg, oct;
+  if (S.pitchFrom === 'height') { deg = Math.floor(h * span); oct = L < 0.15 ? 1 : L > 0.42 ? -1 : 0; }
+  else { deg = Math.floor((1 - l) * span); oct = h > 0.67 ? 1 : h < 0.33 ? -1 : 0; }
+  const old = s.midi;
+  s.midi = degreeToMidi(deg + oct * n, S.octave);
+  const upright = Math.abs(Math.sin(Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x)));   // 0 level, 1 upright
+  s.damp = 0.06 + 0.42 * upright;                   // level: bright steel; upright: dark nylon
+  s.pan = clamp(mx / W * 2 - 1, -1, 1) * 0.8;
+  return old !== undefined && old !== s.midi;
+}
+function tunePad(p) {
+  const n = SCALES[S.scale].length, span = 2 * n;
+  const r = clamp((p.r / Math.min(W, H) - 0.04) / 0.28, 0, 0.999);
+  const old = p.midi, oldMat = p.mat;
+  p.midi = degreeToMidi(Math.floor((1 - r) * span), S.octave - 1);    // bigger is lower
+  p.mat = MATS[Math.floor(clamp(p.y / H, 0, 0.999) * MATS.length)];
+  p.pan = clamp(p.x / W * 2 - 1, -1, 1) * 0.8;
+  return old !== undefined && (old !== p.midi || oldMat !== p.mat);
+}
+const tuneAll = () => { strings.forEach(tuneString); pads.forEach(tunePad); };
+
+// ─── sound ──────────────────────────────────────────────────────────────────────────────────────────────
+let ac, bus, wah, send, lfoDepth, masterComp;
+function initAudio() {
+  if (ac) return ac.resume();
+  ac = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+  bus = new GainNode(ac);                           // every voice comes here
+  wah = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 18000, Q: 0.7 });   // the mouth opens it
+  const master = new GainNode(ac, { gain: 0.9 });
+  const comp = new DynamicsCompressorNode(ac, { threshold: -16, ratio: 4, attack: 0.003, release: 0.25 });
+  masterComp = comp;
+  const hp = new BiquadFilterNode(ac, { type: 'highpass', frequency: 30 });
+  send = new GainNode(ac, { gain: S.reverb });
+  const verb = new ConvolverNode(ac, { buffer: impulse(3) });
+  bus.connect(wah).connect(master);
+  wah.connect(send).connect(verb).connect(master);
+  master.connect(hp).connect(comp).connect(ac.destination);
+  const lfo = new OscillatorNode(ac, { frequency: 5.3 });                          // the smile's vibrato
+  lfoDepth = new GainNode(ac, { gain: 0 });
+  lfo.connect(lfoDepth); lfo.start();
+  if (window.__onAudioReady) window.__onAudioReady(ac, comp);
+  return ac.resume();
+}
+function impulse(sec) {                             // a room: two channels of noise dying away
+  const len = Math.floor(ac.sampleRate * sec), b = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2 * (i < 400 ? i / 400 : 1);
+  }
+  return b;
+}
+
+const face = { present: false, jaw: 0, brow: 0, smile: 0, closedSince: 0, hold: false, pts: null };
+function pluck(s, pos, vel, o = {}) {               // Karplus–Strong, computed ahead into a buffer (o.midi: another pitch; o.fromMidi)
+  if (editMode && !o.preview && s !== editFocus) return;
+  const midi = o.midi ?? s.midi, k = clamp(s.damp + MIDI.tone, 0.02, 0.5);
+  const T60 = S.sustain * (1 - 0.45 * k) * (face.hold ? 3 : 1);
+  s.hit = { t: performance.now(), vel, pos, T60 };
+  midiNote(midi, vel, Math.min(T60, 2.5), MIDI.outCh, o.fromMidi);
+  if (!ac || !MIDI.local) return;                   // MIDI only: the picture moves, the sound goes out
+  const sr = ac.sampleRate, f = mtof(midi), D = sr / f;
+  const M = Math.max(2, Math.floor(D - k - 0.1)), d = D - k - M, C = (1 - d) / (1 + d);   // integer line + allpass fraction: in tune
+  const gLoss = 10 ** (-3 / (T60 * f));             // loss per trip, so every note rings T60 seconds
+  const len = Math.ceil(Math.min(T60 * 1.05 + 0.1, 12) * sr);
+  const buf = ac.createBuffer(1, len, sr), out = buf.getChannelData(0), line = new Float32Array(M);
+  const ex = new Float32Array(M); let lp = 0; const bright = 0.12 + 0.85 * vel;
+  for (let i = 0; i < M; i++) { lp += bright * (Math.random() * 2 - 1 - lp); ex[i] = lp; }         // softer pluck: darker noise
+  const P = Math.max(1, Math.round(clamp(pos, 0.04, 0.96) * M)); let mean = 0, peak = 1e-6;
+  for (let i = 0; i < M; i++) { line[i] = ex[i] - ex[(i + P) % M]; mean += line[i] / M; }        // where you pluck: a comb
+  for (let i = 0; i < M; i++) { line[i] -= mean; peak = Math.max(peak, Math.abs(line[i])); }
+  for (let i = 0; i < M; i++) line[i] /= peak;
+  let p = 0, prev = 0, x1 = 0, y1 = 0;
+  for (let i = 0; i < len; i++) {
+    const v = line[p]; out[i] = v;
+    const lo = (1 - k) * v + k * prev; prev = v;    // the averaging: high partials die first
+    const ap = C * lo + x1 - C * y1; x1 = lo; y1 = ap;
+    line[p] = gLoss * ap; p = (p + 1) % M;
+  }
+  const fade = Math.min(len, Math.floor(0.05 * sr));
+  for (let i = 0; i < fade; i++) out[len - 1 - i] *= i / fade;
+  const src = new AudioBufferSourceNode(ac, { buffer: buf });
+  const vGain = new GainNode(ac, { gain: 0.3 * (0.25 + 0.75 * vel) });
+  const vPan = new StereoPannerNode(ac, { pan: s.pan });
+  lfoDepth.connect(src.detune);
+  src.connect(vGain).connect(vPan).connect(bus);
+  src.onended = () => {
+    try { lfoDepth.disconnect(src.detune); } catch {}
+    try { src.disconnect(); vGain.disconnect(); vPan.disconnect(); } catch {}
+  };
+  src.start();
+}
+function strike(p, r, vel, angle = Math.random() * 6.283, o = {}) {   // modal synthesis: a few sines, each dying at its own rate
+  if (editMode && !o.preview && p !== editFocus) return;
+  const m = MATERIAL[p.mat], midi = o.midi ?? p.midi, ringScale = (S.sustain / 3.5) * (face.hold ? 2.5 : 1);
+  p.hit = { t: performance.now(), vel, r, angle, T: m.ring * ringScale };
+  midiNote(midi, vel, Math.min(m.ring * ringScale, 2), MIDI.padCh, o.fromMidi);
+  if (!ac || !MIDI.local) return;
+  const f = mtof(midi), t = ac.currentTime + 0.005;
+  const out = new GainNode(ac, { gain: 0.2 * (0.3 + 0.7 * vel) });
+  out.connect(new StereoPannerNode(ac, { pan: p.pan })).connect(bus);
+  m.modes.forEach((ratio, k) => {
+    const fk = f * ratio; if (fk > ac.sampleRate * 0.45) return;
+    const a = k === 0 ? 1 - 0.55 * r : (0.2 + 0.8 * r) * (0.4 + 0.6 * vel) / (k + 1) ** 0.5;   // centre: pure; edge: ringing
+    const T = m.ring * ringScale / ratio ** 0.6;
+    const o = new OscillatorNode(ac, { frequency: fk }), gn = new GainNode(ac, { gain: 0 });
+    if (m.drop) { o.frequency.setValueAtTime(fk * 1.08, t); o.frequency.exponentialRampToValueAtTime(fk, t + 0.09); }
+    lfoDepth.connect(o.detune);
+    gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(a, t + 0.002);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + T);
+    o.connect(gn).connect(out);
+    o.onended = () => { try { lfoDepth.disconnect(o.detune); o.disconnect(); gn.disconnect(); } catch {} };
+    o.start(t); o.stop(t + T + 0.05);
+  });
+  const n = Math.floor(ac.sampleRate * 0.03), nb = ac.createBuffer(1, n, ac.sampleRate), nd = nb.getChannelData(0);
+  for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;                  // the stick: a click of noise
+  const ns = new AudioBufferSourceNode(ac, { buffer: nb });
+  ns.connect(new BiquadFilterNode(ac, { type: 'bandpass', frequency: Math.min(f * 3, 8000), Q: 1 }))
+    .connect(new GainNode(ac, { gain: vel * (p.mat === 'drum' ? 1.4 : 0.5) })).connect(out);
+  ns.start(t);
+}
+function applyFace(now) {                           // the face, as modulation of the whole instrument
+  if (!ac) return;
+  const t = ac.currentTime, on = S.face && face.present;
+  const pick = (a, b) => a == null ? b : b == null ? a : Math.max(a, b);   // the face and a MIDI controller: the larger wins
+  const bright = pick(on ? face.jaw : null, MIDI.mods.bright), verb = pick(on ? face.brow : null, MIDI.mods.reverb), vib = pick(on ? face.smile : null, MIDI.mods.vibrato);
+  wah.frequency.setTargetAtTime(bright == null ? 18000 : 1100 * 2 ** (bright * 4), t, 0.05);
+  wah.Q.setTargetAtTime(bright == null ? 0.7 : 3, t, 0.1);
+  send.gain.setTargetAtTime(clamp(S.reverb + (verb ?? 0) * 0.8, 0, 1.2), t, 0.1);
+  lfoDepth.gain.setTargetAtTime((vib ?? 0) * 40, t, 0.08);
+  face.hold = on && face.closedSince > 0 && now - face.closedSince > 250;
+  if (on && MIDI.faceOut) { midiCC(74, face.jaw); midiCC(91, face.brow); midiCC(1, face.smile); midiCC(64, face.hold ? 1 : 0); }
+}
+
+// ─── MIDI ───────────────────────────────────────────────────────────────────────────────────────────────
+// In: notes and controllers play strings and pads and move the sound, through a map you can edit.
+// Out: every pluck and hit as a note (strings and pads on their own channels), the face as controllers.
+// Two pages talk through a virtual port (macOS: Audio MIDI Setup › IAC Driver › Device is online).
+const TARGETS = {                                   // what a row of the map can do; note: for notes, cc: for controllers
+  'strings by pitch': { note: 1, help: 'the nearest string, sounding the note played' },
+  'strings in order': { note: 1, help: 'lowest note of the range → lowest string, and up' },
+  'pads in order': { note: 1, help: 'lowest note of the range → lowest pad, and up' },
+  'throw ball': { note: 1, cc: 1, help: 'a ball from the middle, the way “aim” points (a controller: when it rises past 64)' },
+  'pluck all': { note: 1, cc: 1, help: 'every string at once (a controller: rising past 64)' },
+  'hit all pads': { note: 1, cc: 1, help: 'every pad at once (a controller: rising past 64)' },
+  'strum strings': { cc: 1, help: 'sweep the value: plucks each string it passes, left to right' },
+  'brightness': { cc: 1, help: 'opens the filter, like opening your mouth (0..1)' },
+  'reverb': { cc: 1, help: 'more echo, like raising your brows (0..1)' },
+  'vibrato': { cc: 1, help: 'vibrato depth, like a smile (0..1)' },
+  'sustain': { cc: 1, help: 'how long strings ring, seconds (0.6..8)' },
+  'tone': { cc: 1, help: 'string damping added to every string: − brighter, + darker (−0.3..0.3)' },
+  'aim': { cc: 1, help: 'direction of thrown balls, degrees (−180 left, −90 up, 0 right)' },
+  'register': { cc: 1, help: 'the octave of the whole instrument (1..5)' },
+  'key': { cc: 1, help: 'the root of the scale, semitones above C (0..11)' }
+};
+const DEFAULT_RANGE = { sustain: [0.6, 8], tone: [-0.3, 0.3], aim: [-170, -10], register: [1, 5], key: [0, 11] };
+const row = (type, ch, num, target, min, max) => ({ type, ch, num, target, min: min ?? (type === 'note' ? 0 : DEFAULT_RANGE[target]?.[0] ?? 0), max: max ?? (type === 'note' ? 127 : DEFAULT_RANGE[target]?.[1] ?? 1) });
+const PRESETS = {
+  'General': () => [row('note', 10, 0, 'pads in order', 36, 51), row('note', 0, 0, 'strings by pitch'),
+    row('cc', 0, 1, 'vibrato'), row('cc', 0, 74, 'brightness'), row('cc', 0, 91, 'reverb'), row('cc', 0, 64, 'pluck all'), row('cc', 0, 7, 'sustain')],
+  'ForgeRing': () => [row('cc', 1, 20, 'strum strings'), row('cc', 1, 21, 'brightness'), row('cc', 1, 22, 'aim'),
+    row('cc', 1, 24, 'throw ball'), row('note', 1, 0, 'pads in order', 60, 75), row('cc', 1, 23, 'vibrato', 0, 0.6)],
+  'Empty': () => []
+};
+const MIDI = Object.assign({ inId: 'all', inCh: 0, outId: 'none', outCh: 1, padCh: 2, local: true, send: false, faceOut: false, preset: 'General', map: PRESETS.General() },
+  store.get('hand-strings-midi') || {});
+Object.assign(MIDI, { access: null, learn: -1, mods: { bright: null, reverb: null, vibrato: null }, tone: 0, aim: -Math.PI / 2, prevCC: {}, sentCC: {}, recent: new Map(), strumPos: null });
+const saveMidi = () => store.set('hand-strings-midi', { inId: MIDI.inId, inCh: MIDI.inCh, outId: MIDI.outId, outCh: MIDI.outCh, padCh: MIDI.padCh, local: MIDI.local, send: MIDI.send, faceOut: MIDI.faceOut, preset: MIDI.preset, map: MIDI.map });
+const outPorts = () => MIDI.access ? [...MIDI.access.outputs.values()].filter(o => MIDI.outId === 'all' || o.id === MIDI.outId) : [];
+function midiSend(bytes, at) { for (const o of outPorts()) { try { o.send(bytes, at); } catch {} } }
+function midiNote(note, vel, dur, ch, fromMidi) {   // a note out (not the ones that came in: no loops)
+  if (!MIDI.send || fromMidi || !MIDI.access) return;
+  note = clamp(Math.round(note), 0, 127); const c = (ch - 1) & 15;
+  midiSend([0x90 | c, note, clamp(Math.round(vel * 127), 1, 127)]);
+  midiSend([0x80 | c, note, 0], performance.now() + dur * 1000);
+  MIDI.recent.set(c + ':' + note, performance.now());
+}
+function midiCC(cc, v) {                            // a controller out, only when it changes
+  if (!MIDI.send || !MIDI.access) return;
+  const val = clamp(Math.round(v * 127), 0, 127);
+  if (MIDI.sentCC[cc] === val) return;
+  MIDI.sentCC[cc] = val; midiSend([0xb0 | ((MIDI.outCh - 1) & 15), cc, val]);
+}
+function monitor(t) { $('m-mon').textContent = t; }
+function onMidi(e) {
+  const [st, d1, d2 = 0] = e.data, type = st & 0xf0, ch = (st & 15) + 1;
+  let msg;
+  if (type === 0x90 && d2 > 0) msg = { type: 'note', ch, num: d1, val: d2 };
+  else if (type === 0xb0) msg = { type: 'cc', ch, num: d1, val: d2 };
+  else return;                                      // note offs: the strings ring on their own
+  if (MIDI.inCh && ch !== MIDI.inCh) return;
+  if (msg.type === 'note' && performance.now() - (MIDI.recent.get((ch - 1) + ':' + d1) || 0) < 60) return;   // our own note, back through the same bus
+  monitor(`in: ch ${ch} · ${msg.type === 'note' ? 'note ' + d1 + ' (' + noteName(d1) + ') vel ' + d2 : 'CC ' + d1 + ' = ' + d2}`);
+  if (MIDI.learn >= 0) {                            // Learn: the next message fills the row
+    const r = MIDI.map[MIDI.learn]; MIDI.learn = -1;
+    if (r) { r.type = msg.type; r.ch = ch; if (msg.type === 'cc') r.num = msg.num; else { r.min = msg.num; if (r.max < r.min) r.max = 127; }
+      if (!TARGETS[r.target][r.type]) r.target = msg.type === 'cc' ? 'brightness' : 'strings by pitch'; }
+    saveMidi(); renderMap(); return;
+  }
+  for (const r of MIDI.map) {
+    if (r.type !== msg.type || (r.ch && r.ch !== ch)) continue;
+    if (msg.type === 'cc') { if (r.num === msg.num) applyCC(r, msg.val); }
+    else if (msg.num >= r.min && msg.num <= r.max) { applyNote(r, msg.num, msg.val / 127); break; }   // notes: the first row that matches
+  }
+}
+const center = () => ({ x: W / 2, y: H * 0.6 });
+const byPitch = list => [...list].sort((a, b) => a.midi - b.midi);
+function applyNote(r, num, vel) {
+  const o = { fromMidi: true };
+  switch (r.target) {
+    case 'strings by pitch': {
+      if (!strings.length) return;
+      const s = strings.reduce((a, b) => Math.abs(b.midi - num) < Math.abs(a.midi - num) ? b : a);
+      return pluck(s, 0.25 + Math.random() * 0.5, vel, { ...o, midi: num });
+    }
+    case 'strings in order': { const s = byPitch(strings)[num - r.min]; return s && pluck(s, 0.3, vel, o); }
+    case 'pads in order': { const p = byPitch(pads)[num - r.min]; return p && strike(p, 0.2, vel, undefined, o); }
+    default: return trigger(r.target, vel);
+  }
+}
+function trigger(target, vel) {
+  if (target === 'throw ball') throwBall(center(), Math.cos(MIDI.aim), Math.sin(MIDI.aim), vel);
+  if (target === 'pluck all') strings.forEach((s, i) => setTimeout(() => pluck(s, 0.3, vel, { fromMidi: true }), i * 18));
+  if (target === 'hit all pads') pads.forEach(p => strike(p, 0.3, vel, undefined, { fromMidi: true }));
+}
+function applyCC(r, val) {
+  const x = val / 127, v = r.min + x * (r.max - r.min), key = r.ch + ':' + r.num + ':' + r.target, prev = MIDI.prevCC[key];
+  MIDI.prevCC[key] = val;
+  switch (r.target) {
+    case 'brightness': MIDI.mods.bright = clamp(v); break;
+    case 'reverb': MIDI.mods.reverb = clamp(v); break;
+    case 'vibrato': MIDI.mods.vibrato = clamp(v); break;
+    case 'sustain': S.sustain = clamp(v, 0.3, 12); $('s-sustain').value = S.sustain; break;
+    case 'tone': MIDI.tone = v; break;
+    case 'aim': MIDI.aim = v * Math.PI / 180; MIDI.aimShown = performance.now(); break;
+    case 'register': { const o = clamp(Math.round(v), 0, 7); if (o !== S.octave) { S.octave = o; $('s-octave').value = o; tuneAll(); } break; }
+    case 'key': { const k = ((Math.round(v) % 12) + 12) % 12; if (k !== S.root) { S.root = k; $('s-root').value = k; tuneAll(); } break; }
+    case 'strum strings': {                         // the value as a hand moving across the strings, left to right
+      const list = [...strings].sort((a, b) => (a.a.x + a.b.x) - (b.a.x + b.b.x)), n = list.length;
+      if (!n) break;
+      const pos = x * n, was = MIDI.strumPos ?? pos; MIDI.strumPos = pos;
+      const lo = Math.min(was, pos), hi = Math.max(was, pos), speed = clamp(Math.abs(pos - was) / 2 + 0.3);
+      list.forEach((s, i) => { if (i + 0.5 > lo && i + 0.5 <= hi) pluck(s, 0.5, speed, { fromMidi: true }); });
+      break;
+    }
+    default: if (prev !== undefined && prev < 64 && val >= 64) trigger(r.target, x);   // triggers: rising past the middle
+  }
+}
+async function enableMidi() {
+  if (!navigator.requestMIDIAccess) { monitor('this browser has no Web MIDI (use Chrome, Edge or Firefox)'); return; }
+  try {
+    MIDI.access = await navigator.requestMIDIAccess({ sysex: false });
+    MIDI.access.onstatechange = () => { fillPorts(); listen(); };
+    fillPorts(); listen();
+    $('m-enable').textContent = 'MIDI on'; $('m-enable').disabled = true;
+    monitor('waiting for MIDI…');
+  } catch (e) { monitor('MIDI was not allowed (' + (e.name || e.message) + ')'); }
+}
+function listen() { for (const i of MIDI.access.inputs.values()) i.onmidimessage = (MIDI.inId === 'all' || i.id === MIDI.inId) ? onMidi : null; }
+function fillPorts() {
+  const fill = (el, ports, extra, value) => {
+    el.innerHTML = ''; extra.forEach(([v, t]) => el.add(new Option(t, v)));
+    ports.forEach(p => el.add(new Option(p.name || p.id, p.id)));
+    el.value = [...el.options].some(o => o.value === value) ? value : extra[0][0];
+  };
+  fill($('m-in'), MIDI.access ? [...MIDI.access.inputs.values()] : [], [['all', 'all inputs'], ['none', 'none']], MIDI.inId);
+  fill($('m-out'), MIDI.access ? [...MIDI.access.outputs.values()] : [], [['none', 'none'], ['all', 'all outputs']], MIDI.outId);
+  const same = MIDI.outId !== 'none' && (MIDI.inId === 'all' || MIDI.inId === MIDI.outId);
+  $('m-warn').textContent = same && MIDI.send ? 'In and out share a port: notes this page sends are ignored when they come back.' : '';
+}
+function renderMap() {                              // the map editor: one row per rule
+  const tb = $('map-rows'); tb.innerHTML = '';
+  const sel = (opts, value, on) => { const e = document.createElement('select'); opts.forEach(([v, t]) => e.add(new Option(t, v))); e.value = value; e.onchange = () => on(e.value); return e; };
+  const num = (value, on, step = 1, disabled) => { const e = document.createElement('input'); e.type = 'number'; e.step = step; e.value = value; e.disabled = !!disabled; e.onchange = () => on(+e.value); return e; };
+  const chans = [[0, 'any'], ...Array.from({ length: 16 }, (_, i) => [i + 1, String(i + 1)])];
+  MIDI.map.forEach((r, i) => {
+    const tr = document.createElement('tr'), td = (...els) => { const c = document.createElement('td'); c.append(...els); tr.append(c); };
+    const change = () => { saveMidi(); renderMap(); };
+    td(sel([['note', 'notes'], ['cc', 'CC']], r.type, v => { r.type = v; if (!TARGETS[r.target][v]) r.target = v === 'cc' ? 'brightness' : 'strings by pitch'; Object.assign(r, row(r.type, r.ch, r.num, r.target)); change(); }));
+    td(sel(chans, r.ch, v => { r.ch = +v; change(); }));
+    td(num(r.num, v => { r.num = v; change(); }, 1, r.type === 'note'));
+    td(sel(Object.keys(TARGETS).filter(t => TARGETS[t][r.type]).map(t => [t, t]), r.target, v => { r.target = v; if (r.type === 'cc' && DEFAULT_RANGE[v]) [r.min, r.max] = DEFAULT_RANGE[v]; change(); }));
+    td(num(r.min, v => { r.min = v; change(); }, r.type === 'note' ? 1 : 0.01));
+    td(num(r.max, v => { r.max = v; change(); }, r.type === 'note' ? 1 : 0.01));
+    const learn = document.createElement('button'); learn.textContent = MIDI.learn === i ? 'move a control…' : 'Learn';
+    learn.onclick = () => { MIDI.learn = MIDI.learn === i ? -1 : i; renderMap(); };
+    const del = document.createElement('button'); del.textContent = '✕'; del.title = 'Delete this row';
+    del.onclick = () => { MIDI.map.splice(i, 1); change(); };
+    td(learn, del);
+    const help = document.createElement('tr'), hc = document.createElement('td'); hc.colSpan = 7; hc.className = 'map-help';
+    hc.textContent = (r.type === 'note' ? `notes ${r.min}–${r.max} (${noteName(r.min)}–${noteName(r.max)}) → ` : `CC ${r.num} → ${r.min}..${r.max}: `) + TARGETS[r.target].help;
+    help.append(hc); tb.append(tr, help);
+  });
+  $('map-json').value = JSON.stringify(MIDI.map, null, 1);
+}
+{                                                   // the MIDI panel's controls
+  const chans = el => { for (let c = 1; c <= 16; c++) el.add(new Option(String(c), c)); };
+  $('m-inch').add(new Option('any', 0)); chans($('m-inch')); chans($('m-outch')); chans($('m-padch'));
+  Object.keys(PRESETS).forEach(n => $('map-preset').add(new Option(n, n)));
+  const bind = (id, key, conv = v => v) => { const el = $(id); if (el.type === 'checkbox') el.checked = MIDI[key]; else el.value = MIDI[key];
+    el.addEventListener('change', () => { MIDI[key] = el.type === 'checkbox' ? el.checked : conv(el.value); saveMidi(); if (MIDI.access) { fillPorts(); listen(); } }); };
+  bind('m-in', 'inId'); bind('m-out', 'outId'); bind('m-inch', 'inCh', Number); bind('m-outch', 'outCh', Number); bind('m-padch', 'padCh', Number);
+  bind('m-local', 'local'); bind('m-send', 'send'); bind('m-face', 'faceOut');
+  fillPorts();
+  $('m-enable').onclick = () => { initAudio(); enableMidi(); };
+  $('m-edit').onclick = () => { renderMap(); $('mapper').hidden = false; };
+  $('map-close').onclick = () => { MIDI.learn = -1; $('mapper').hidden = true; };
+  $('map-add').onclick = () => { MIDI.map.push(row('cc', 0, 20, 'brightness')); saveMidi(); renderMap(); };
+  $('map-preset').value = MIDI.preset;
+  $('map-load').onclick = () => { MIDI.preset = $('map-preset').value; MIDI.map = PRESETS[MIDI.preset](); saveMidi(); renderMap(); };
+  $('map-apply').onclick = () => {
+    try { const m = JSON.parse($('map-json').value); if (!Array.isArray(m)) throw new Error('not a list');
+      MIDI.map = m.filter(r => TARGETS[r.target]).map(r => row(r.type === 'cc' ? 'cc' : 'note', +r.ch || 0, +r.num || 0, r.target, +r.min, +r.max)); saveMidi(); renderMap(); $('map-err').textContent = ''; }
+    catch (e) { $('map-err').textContent = 'Could not read it: ' + e.message; }
+  };
+  $('map-copy').onclick = () => { navigator.clipboard?.writeText($('map-json').value); $('map-err').textContent = 'Copied.'; };
+}
+
+// ─── the scene ──────────────────────────────────────────────────────────────────────────────────────────
+const history = [];
+const made = () => { if (!made.done) { made.done = true; $('help').classList.add('hidden'); } };   // the help steps aside once you have made something
+function addString(a, b, quiet) { const s = { id: nextId++, a: { ...a }, b: { ...b } }; tuneString(s); strings.push(s); history.push(s); if (!quiet) { pluck(s, 0.3, 0.6); save(); made(); } return s; }
+function addPad(x, y, r, quiet) { const p = { id: nextId++, x, y, r }; tunePad(p); pads.push(p); history.push(p); if (!quiet) { strike(p, 0.3, 0.6); save(); made(); } return p; }
+function remove(o) {
+  for (const list of [strings, pads]) { const i = list.indexOf(o); if (i >= 0) list.splice(i, 1); }
+  const j = history.indexOf(o); if (j >= 0) history.splice(j, 1);
+  save();
+}
+function save() {
+  store.set('hand-strings-scene', { W, H, strings: strings.map(s => ({ a: s.a, b: s.b })), pads: pads.map(p => ({ x: p.x, y: p.y, r: p.r })) });
+}
+function seed() {
+  strings.length = pads.length = history.length = 0;
+  const P = (u, v) => ({ x: u * W, y: v * H }), m = Math.min(W, H);
+  addString(P(0.06, 0.28), P(0.27, 0.2), true); addString(P(0.73, 0.2), P(0.94, 0.3), true);
+  addString(P(0.1, 0.45), P(0.2, 0.68), true); addString(P(0.8, 0.66), P(0.9, 0.43), true);
+  addString(P(0.3, 0.52), P(0.7, 0.52), true);
+  addPad(0.12 * W, 0.8 * H, 0.07 * m, true); addPad(0.5 * W, 0.78 * H, 0.1 * m, true); addPad(0.72 * W, 0.86 * H, 0.06 * m, true);
+  save();
+}
+function load() {
+  const sc = store.get('hand-strings-scene');
+  const ok = v => Number.isFinite(v);
+  if (!sc || !(sc.W > 0 && sc.H > 0) || (!sc.strings?.length && !sc.pads?.length) ||
+    !sc.strings.every(s => ok(s.a?.x) && ok(s.a?.y) && ok(s.b?.x) && ok(s.b?.y)) || !sc.pads.every(p => ok(p.x) && ok(p.y) && ok(p.r))) return seed();
+  const kx = W / sc.W, ky = H / sc.H, km = Math.min(W, H) / Math.min(sc.W, sc.H);
+  sc.strings.forEach(s => addString({ x: s.a.x * kx, y: s.a.y * ky }, { x: s.b.x * kx, y: s.b.y * ky }, true));
+  sc.pads.forEach(p => addPad(p.x * kx, p.y * ky, p.r * km, true));
+}
+const TRASH = () => ({ x: 46, y: H - 46, r: 30 });
+const inTrash = p => dist(p, TRASH()) < TRASH().r + 12;
+
+function segDist(p, a, b) {                         // distance from p to segment ab, and where along it (0..1)
+  const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1;
+  const t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / L2);
+  return { d: Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy), t };
+}
+function segCross(p, q, a, b) {                     // where the motion p→q crosses the string ab (0..1 along it), or -1
+  const rx = q.x - p.x, ry = q.y - p.y, sx = b.x - a.x, sy = b.y - a.y, den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return -1;
+  const ax = a.x - p.x, ay = a.y - p.y, u = (ax * sy - ay * sx) / den, t = (ax * ry - ay * rx) / den;
+  return u >= 0 && u <= 1 && t >= 0 && t <= 1 ? t : -1;
+}
+function hitTest(p, reach = 26) {                   // what a pinch or a click at p would take hold of
+  for (const s of strings) for (const end of ['a', 'b']) if (dist(p, s[end]) < reach) return { kind: 'end', obj: s, end };
+  for (const pad of pads) if (dist(p, pad) < pad.r + 6) return { kind: 'pad', obj: pad };
+  for (const s of strings) { const { d, t } = segDist(p, s.a, s.b); if (d < reach * 0.8 && t > 0.08 && t < 0.92) return { kind: 'string', obj: s }; }
+  return null;
+}
+const lastTune = new Map();
+function moveHeld(grab, p) {                        // move what is held; play it softly when it lands on a new note
+  const o = grab.obj, dx = p.x - grab.last.x, dy = p.y - grab.last.y; grab.last = { ...p };
+  let changed;
+  if (grab.kind === 'end') { o[grab.end] = { ...p }; changed = tuneString(o); }
+  else if (grab.kind === 'string') { o.a.x += dx; o.a.y += dy; o.b.x += dx; o.b.y += dy; changed = tuneString(o); }
+  else { o.x += dx; o.y += dy; changed = tunePad(o); }
+  const now = performance.now();
+  if (changed && now - (lastTune.get(o) || 0) > 110) { lastTune.set(o, now); grab.kind === 'pad' ? strike(o, 0.2, 0.25) : pluck(o, 0.5, 0.25); }
+}
+function release(grab, p) { if (inTrash(p)) remove(grab.obj); else save(); }
+
+// ─── hands ──────────────────────────────────────────────────────────────────────────────────────────────
+let M = null, handsTask = null, faceTask = null, poseTask = null, posePts = null, camera = false;
+// No camera? A film from the Mediathèque (languel.github.io/mediatheque: public-domain teaching media, served to any page) stands in,
+// so the trackers still have someone to watch: a face for the face controls, a body whose hands the hand tracker finds now and then.
+const MEDIATHEQUE = 'https://languel.github.io/mediatheque/';
+const FILMS = {
+  demeny: { item: 'animdemeny-je-vous-aime-planche', file: 'proxy.webm', title: '« Je vous aime » (Georges Demenÿ, 1891)', note: 'a face: the mouth plays brightness' },
+  sneeze: { item: 'hapci-fr', file: 'proxy.webm', title: 'Fred Ott\'s Sneeze (Edison, 1894)', note: 'a face, small: brows and eyes' },
+  sandow: { item: 'sandow-1894', file: 'clips/02.webm', title: 'Sandow (Edison, 1894)', note: 'a body: hands now and then' },
+};
+let film = null;                                    // the FILMS entry playing in place of the camera, if any
+let fit = { ox: 0, oy: 0, dw: W, dh: H };
+const toScreen = l => ({ x: fit.ox + (film ? l.x : 1 - l.x) * fit.dw, y: fit.oy + l.y * fit.dh });   // the camera mirrored (you see yourself); a film as it is
+const newHand = () => ({ present: false, pts: null, pinch: false, pinchPt: null, pd: 9, scale: 80, state: null, grab: null, tips: {}, t: 0, grace: 0, holdProgress: 0, holdTarget: null, holdAnchor: null, holdT: 0 });
+const hands = [newHand(), newHand()];
+let editMode = false;
+let editFocus = null;                               // the string/pad soloed for testing in Edit Mode
+const twoPinch = { progress: 0, t: 0 };             // hold two-hand pinch 2s -> new string + Edit Mode
+let draft = null;                                   // a string being stretched between two pinches
+const heart = { progress: 0, armed: true, away: 0, c: null, r: 0 };
+const cooldown = new Map();
+const TIP_SETS = { index: [8], all: [4, 8, 12, 16, 20] };
+
+function setEditMode(on, focus = null) {
+  editMode = !!on;
+  editFocus = editMode ? focus : null;
+  if (!editMode) {
+    hands.forEach(h => { if (h.state === 'draw') { h.state = null; } });
+    draft = null;
+    heart.progress = 0;
+  }
+  const btn = $('mode-btn');
+  if (btn) {
+    btn.textContent = editMode ? 'EDIT MODE' : 'PLAY MODE';
+    btn.classList.toggle('edit', editMode);
+  }
+  const bEdit = $('b-edit');
+  if (bEdit) bEdit.textContent = editMode ? 'Done editing' : 'Edit mode';
+  const ef = $('edit-frame');
+  if (ef) ef.classList.toggle('on', editMode);
+  status(editMode
+    ? 'EDIT MODE (others muted) — stretch/test string, click any element to solo it (E or Esc to exit)'
+    : 'PLAY MODE — swipe to pluck, hold pinch (~0.75s) to bend/move, two-hand pinch 2s for new string');
+}
+
+function assign(dets) {                             // keep each hand in its own slot from frame to frame
+  const cost = (slot, det) => hands[slot].present ? dist(hands[slot].pts[0], det[0]) : 300;
+  if (dets.length === 0) return [null, null];
+  if (dets.length === 1) return cost(0, dets[0]) <= cost(1, dets[0]) ? [dets[0], null] : [null, dets[0]];
+  return cost(0, dets[0]) + cost(1, dets[1]) <= cost(0, dets[1]) + cost(1, dets[0]) ? [dets[0], dets[1]] : [dets[1], dets[0]];
+}
+function updateHands(res, now) {
+  const dets = (res.landmarks || []).map(l => l.map(toScreen));
+  assign(dets).forEach((det, i) => {
+    const h = hands[i];
+    if (!det) { if (h.present) { if (h.pinch) pinchEnd(h, i); h.present = false; h.tips = {}; } return; }
+    h.pts = h.present ? det.map((q, j) => ({ x: h.pts[j].x + 0.7 * (q.x - h.pts[j].x), y: h.pts[j].y + 0.7 * (q.y - h.pts[j].y) })) : det;
+    h.present = true;
+    h.scale = Math.max(20, dist(h.pts[0], h.pts[9]));
+    h.pd = dist(h.pts[4], h.pts[8]) / h.scale;
+    h.pinchPt = mid(h.pts[4], h.pts[8]);
+    const was = h.pinch;
+    h.pinch = was ? h.pd < 0.5 : h.pd < 0.28;
+    const holdDt = Math.min(0.1, (now - (h.holdT || now)) / 1000);
+    h.holdT = now;
+
+    if (editMode) {
+      h.holdProgress = 0; h.holdTarget = null; h.holdAnchor = null;
+      if (!was && h.pinch) pinchStart(h);
+      else if (was && !h.pinch) pinchEnd(h, i);
+      else if (h.pinch && h.grab) { editFocus = h.grab.obj; moveHeld(h.grab, h.pinchPt); }
+    } else {
+      // Play Mode: one-hand pinch (~0.75s) grabs any string/end/drum without muting others (one-string guitar!)
+      if (was && !h.pinch) {
+        if (h.grab || h.state === 'draw') pinchEnd(h, i);
+        h.holdProgress = 0; h.holdTarget = null; h.holdAnchor = null;
+      } else if (h.pinch && h.grab) {
+        moveHeld(h.grab, h.pinchPt);
+      } else if (h.pinch && !(hands[0].pinch && hands[1].pinch && !hands[0].grab && !hands[1].grab)) {
+        const reach = Math.max(26, h.scale * 0.42);
+        const hit = hitTest(h.pinchPt, reach);
+        if (hit) {
+          if (!h.holdTarget || h.holdTarget.obj !== hit.obj) {
+            h.holdTarget = hit;
+            h.holdAnchor = { ...h.pinchPt };
+            h.holdProgress = 0;
+          } else if (dist(h.pinchPt, h.holdAnchor) > Math.max(56, h.scale * 0.75)) {
+            h.holdAnchor = { ...h.pinchPt };
+            h.holdProgress = 0;
+          } else {
+            h.holdProgress = Math.min(1, h.holdProgress + holdDt / 0.75);
+            if (h.holdProgress >= 1) {
+              h.state = 'grab';
+              h.grab = { ...h.holdTarget, last: { ...h.pinchPt } };
+              h.holdProgress = 0;
+              h.holdTarget = null;
+              h.holdAnchor = null;
+            }
+          }
+        } else {
+          h.holdProgress = Math.max(0, h.holdProgress - holdDt * 4);
+          if (h.holdProgress === 0) { h.holdTarget = null; h.holdAnchor = null; }
+        }
+      } else {
+        h.holdProgress = Math.max(0, h.holdProgress - holdDt * 4);
+        if (h.holdProgress === 0) { h.holdTarget = null; h.holdAnchor = null; }
+      }
+    }
+  });
+  const [A, B] = hands;
+  const tpDt = Math.min(0.1, (now - (twoPinch.t || now)) / 1000);
+  twoPinch.t = now;
+  const bothFreePinch = A.present && B.present && A.pinch && B.pinch && !A.grab && !B.grab && !draft;
+  if (bothFreePinch) {
+    if (editMode && A.state === 'free' && B.state === 'free') {
+      A.state = B.state = 'draw';
+      draft = { a: { ...A.pinchPt }, b: { ...B.pinchPt } };
+      tuneString(draft);
+      twoPinch.progress = 0;
+    } else if (!editMode) {
+      A.holdProgress = B.holdProgress = 0;
+      twoPinch.progress = Math.min(1, twoPinch.progress + tpDt / 2.0);
+      if (twoPinch.progress >= 1) {
+        twoPinch.progress = 0;
+        setEditMode(true, null);
+        A.state = B.state = 'draw';
+        draft = { a: { ...A.pinchPt }, b: { ...B.pinchPt } };
+        tuneString(draft);
+        pluck(draft, 0.5, 0.35, { preview: true });
+      }
+    }
+  } else {
+    twoPinch.progress = Math.max(0, twoPinch.progress - tpDt * 3);
+  }
+  if (draft && !draft.mouse) {
+    draft.a = { ...A.pinchPt }; draft.b = { ...B.pinchPt };
+    if (tuneString(draft) && now - (draft.lastBeep || 0) > 120) {
+      draft.lastBeep = now;
+      pluck(draft, 0.5, 0.3, { preview: true });
+    }
+  }
+  if (editMode) {
+    detectHeart(now);
+  } else {
+    heart.progress = 0;
+    heart.pose = false;
+    detectClap(now);
+  }
+  hands.forEach((h, i) => playWith(h, i, now));
+}
+function pinchStart(h) {
+  const hit = hitTest(h.pinchPt, Math.max(22, h.scale * 0.35));
+  if (hit) { h.state = 'grab'; h.grab = { ...hit, last: { ...h.pinchPt } }; if (editMode) editFocus = hit.obj; }
+  else h.state = 'free';
+}
+function pinchEnd(h, i) {
+  const other = hands[1 - i];
+  if (h.state === 'draw' && draft) {
+    if (dist(draft.a, draft.b) > 50) {
+      const s = addString(draft.a, draft.b, true);
+      if (editMode) editFocus = s;
+      pluck(s, 0.35, 0.6, { preview: true });
+      save(); made();
+    }
+    draft = null; if (other.state === 'draw') other.state = 'spent';
+  }
+  if (h.state === 'grab' && h.grab) release(h.grab, h.pinchPt);
+  h.state = null; h.grab = null; h.grace = performance.now() + 250;
+}
+function detectHeart(now) {                         // thumbs together and index fingers together, hands open: a ring
+  const [A, B] = hands;
+  let pose = false;
+  if (A.present && B.present && !A.pinch && !B.pinch) {
+    const hs = (A.scale + B.scale) / 2, thumbs = mid(A.pts[4], B.pts[4]), indices = mid(A.pts[8], B.pts[8]);
+    const ring = dist(thumbs, indices);
+    pose = dist(A.pts[4], B.pts[4]) < 0.45 * hs && dist(A.pts[8], B.pts[8]) < 0.45 * hs && A.pd > 0.6 && B.pd > 0.6 && ring > 0.5 * hs;
+    if (pose) { heart.c = { x: (A.pts[4].x + B.pts[4].x + A.pts[8].x + B.pts[8].x) / 4, y: (A.pts[4].y + B.pts[4].y + A.pts[8].y + B.pts[8].y) / 4 }; heart.r = ring / 2; }
+  }
+  const dt = Math.min(0.1, (now - (heart.t || now)) / 1000); heart.t = now;
+  if (pose && heart.armed) {
+    heart.progress += dt / 0.5;
+    if (heart.progress >= 1) { addPad(heart.c.x, heart.c.y, Math.max(24, heart.r)); heart.armed = false; heart.progress = 0; }
+  } else heart.progress = Math.max(0, heart.progress - dt * 4);
+  if (pose) heart.away = 0; else if ((heart.away += dt) > 0.3) heart.armed = true;   // let go of the pose before the next pad
+  heart.pose = pose;
+}
+// ─── claps throw balls ──────────────────────────────────────────────────────────────────────────────────
+const balls = [];
+const clap = { d: null, t: 0, armed: true, flash: null };
+const palm = h => { const q = [0, 5, 9, 17].map(i => h.pts[i]); return { x: q.reduce((a, p) => a + p.x, 0) / 4, y: q.reduce((a, p) => a + p.y, 0) / 4 }; };
+function detectClap(now) {                          // palms meeting fast: a clap. The fingers say which way the ball goes.
+  const [A, B] = hands;
+  if (!A.present || !B.present || A.pinch || B.pinch || heart.pose) { clap.d = null; return; }
+  const hs = (A.scale + B.scale) / 2, d = dist(palm(A), palm(B)) / hs;
+  const dt = Math.max(0.008, (now - clap.t) / 1000), closing = clap.d === null ? 0 : (clap.d - d) / dt;   // hand-sizes a second
+  clap.d = d; clap.t = now;
+  if (d > 1.8) clap.armed = true;
+  if (clap.armed && closing > 4 && d < 2.2 && d - closing * 0.12 < 0.9) {   // about to meet (hands are often lost as they touch)
+    clap.armed = false;
+    const fx = A.pts[12].x - A.pts[0].x + B.pts[12].x - B.pts[0].x, fy = A.pts[12].y - A.pts[0].y + B.pts[12].y - B.pts[0].y;
+    const at = mid(palm(A), palm(B)), L = Math.hypot(fx, fy) || 1;
+    throwBall(at, fx / L, fy / L, clamp(closing / 9, 0.3, 1));
+  }
+}
+function throwBall(at, dx, dy, power) {
+  const speed = 500 + 1100 * power, d = Math.max(12, Math.min(W, H) * 0.012);
+  balls.push({ x: at.x + dx * 30, y: at.y + dy * 30, vx: dx * speed, vy: dy * speed, r: d, born: performance.now(), hue: Math.random() * 360, trail: [], hits: new Map() });
+  if (balls.length > 14) balls.shift();
+  clap.flash = { ...at, t: performance.now() };
+  if (ac && MIDI.local) {                           // the clap itself: a burst of filtered noise
+    const n = Math.floor(ac.sampleRate * 0.08), b = ac.createBuffer(1, n, ac.sampleRate), x = b.getChannelData(0);
+    for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.012));
+    const src = new AudioBufferSourceNode(ac, { buffer: b });
+    src.connect(new BiquadFilterNode(ac, { type: 'bandpass', frequency: 1400, Q: 0.8 })).connect(new GainNode(ac, { gain: 0.25 * power })).connect(bus);
+    src.start();
+  }
+}
+function stepBalls(now, dt) {                       // fly, fall a little, bounce off walls, strings and pads, playing what they touch
+  const G = 320, e = 0.86;
+  for (const b of balls) {
+    const prev = { x: b.x, y: b.y };
+    b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    const speed = Math.hypot(b.vx, b.vy), vel = clamp(speed / 1600, 0.15, 1);
+    for (const s of strings) {
+      const t = segCross(prev, b, s.a, s.b);
+      if (t < 0.02 || t > 0.98 || now - (b.hits.get(s) || 0) < 80) continue;
+      b.hits.set(s, now); pluck(s, t, vel);
+      const L = dist(s.a, s.b), nx = -(s.b.y - s.a.y) / L, ny = (s.b.x - s.a.x) / L, vn = b.vx * nx + b.vy * ny;
+      b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny;     // a string is springy: bounce back
+      b.x = prev.x; b.y = prev.y;
+    }
+    for (const p of pads) {
+      const d = dist(b, p);
+      if (d > p.r + b.r || dist(prev, p) <= p.r + b.r * 0.5 || now - (b.hits.get(p) || 0) < 100) continue;
+      b.hits.set(p, now);
+      const nx = (b.x - p.x) / (d || 1), ny = (b.y - p.y) / (d || 1), vn = b.vx * nx + b.vy * ny;
+      const glance = clamp(1 - Math.abs(vn) / (speed || 1));        // straight in: the centre; glancing: the edge
+      strike(p, glance, vel, Math.atan2(ny, nx));
+      if (vn < 0) { b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; }
+      b.x = p.x + nx * (p.r + b.r); b.y = p.y + ny * (p.r + b.r);
+    }
+    if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * e; }
+    if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * e; }
+    if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * e; }
+    if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy) * 0.7; b.vx *= 0.9; }
+    b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > 14) b.trail.shift();
+  }
+  for (let i = balls.length - 1; i >= 0; i--) if (now - balls[i].born > 9000 || (balls[i].y > H - balls[i].r - 1 && Math.hypot(balls[i].vx, balls[i].vy) < 60)) balls.splice(i, 1);
+}
+function drawBalls(now) {
+  for (const b of balls) {
+    const fade = clamp((9000 - (now - b.born)) / 1500);
+    g.strokeStyle = `hsl(${b.hue} 90% 70% / ${0.35 * fade})`; g.lineWidth = b.r * 0.8; g.lineCap = 'round';
+    g.beginPath(); b.trail.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.stroke();
+    g.fillStyle = `hsl(${b.hue} 90% 72% / ${fade})`; g.shadowColor = `hsl(${b.hue} 90% 60%)`; g.shadowBlur = 18;
+    g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.shadowBlur = 0;
+  }
+  if (clap.flash) {
+    const a = (now - clap.flash.t) / 400;
+    if (a < 1) { g.strokeStyle = `rgba(255,255,255,${1 - a})`; g.lineWidth = 3; g.beginPath(); g.arc(clap.flash.x, clap.flash.y, 20 + 80 * a, 0, 7); g.stroke(); }
+  }
+}
+
+function playWith(h, i, now) {                      // deliberate fingertip swipes pluck strings; entering pads hits them
+  if (!h.present) return;
+  const busy = h.pinch || h.state || now < h.grace || heart.pose || h.holdProgress > 0.04 || twoPinch.progress > 0.04;
+  for (const tip of TIP_SETS[S.fingers]) {
+    const cur = h.pts[tip], prev = h.tips[tip];
+    h.tips[tip] = { ...cur };
+    if (!prev || busy) continue;
+    const dtS = Math.max(0.008, (now - h.t) / 1000), speed = dist(prev, cur) / dtS;
+    const minPluckSpeed = h.scale * 2.2;            // ignore slow hand drift / resting fingers
+    const vel = clamp(speed / (h.scale * 14), 0.14, 1);
+    if (speed >= minPluckSpeed) {
+      for (const s of strings) {
+        const t = segCross(prev, cur, s.a, s.b);
+        if (t < 0.04 || t > 0.96) continue;
+        const key = i + '.' + tip + '.' + s.id;
+        if (now - (cooldown.get(key) || 0) < 180) continue;
+        cooldown.set(key, now); pluck(s, t, vel);
+      }
+    }
+    if (speed >= h.scale * 1.4) {
+      for (const p of pads) {
+        if (dist(prev, p) <= p.r || dist(cur, p) > p.r) continue;
+        const key = i + '.' + tip + '.' + p.id;
+        if (now - (cooldown.get(key) || 0) < 200) continue;
+        cooldown.set(key, now); strike(p, clamp(segDist(p, prev, { x: 2 * cur.x - prev.x, y: 2 * cur.y - prev.y }).d / p.r), vel, Math.atan2(cur.y - p.y, cur.x - p.x));
+      }
+    }
+  }
+  h.t = now;
+}
+function updateFace(res, now) {
+  const f = res.faceLandmarks?.[0], bs = res.faceBlendshapes?.[0];
+  if (!f || !bs) { face.present = false; face.closedSince = 0; return; }
+  face.present = true; face.pts = f.map(toScreen);
+  const b = Object.fromEntries(bs.categories.map(c => [c.categoryName, c.score]));
+  const ease = (k, v) => { face[k] += 0.4 * (v - face[k]); };
+  ease('jaw', remap(b.jawOpen, 0.04, 0.55));
+  ease('brow', remap(((b.browInnerUp || 0) + ((b.browOuterUpLeft || 0) + (b.browOuterUpRight || 0)) / 2) / 2, 0.12, 0.65));
+  ease('smile', remap(((b.mouthSmileLeft || 0) + (b.mouthSmileRight || 0)) / 2, 0.2, 0.75));
+  const closed = ((b.eyeBlinkLeft || 0) + (b.eyeBlinkRight || 0)) / 2 > 0.5;
+  face.closedSince = closed ? face.closedSince || now : 0;
+}
+
+function playFilm(key, why = 'no camera') {                           // a Mediathèque film in place of the camera
+  film = FILMS[key] || FILMS.demeny;
+  video.srcObject = null; video.crossOrigin = 'anonymous';   // (before the address, or the trackers cannot read its frames)
+  video.loop = true; video.muted = true; video.src = `${MEDIATHEQUE}items/${film.item}/${film.file}`;
+  const c = $('credit'); c.hidden = false;
+  c.innerHTML = `${why}: <a href="${MEDIATHEQUE}site/index.html#/${film.item}" target="_blank" rel="noopener">${film.title}</a>, from the Mediathèque · public domain`;
+  return video.play();
+}
+async function startCamera(filmKey) {
+  $('err').textContent = '';
+  try {
+    if (filmKey) await playFilm(filmKey);
+    else {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+        video.srcObject = stream; await video.play();
+      } catch (e) {
+        await playFilm($('film-pick').value, 'no camera (' + (e.name || e.message) + ')');
+      }
+    }
+    camera = true;
+  } catch (e) { $('err').textContent = 'Neither a camera nor the film (' + (e.name || e.message) + '). Try Mouse only.'; return false; }
+  status('loading the hand tracker…');
+  try {
+    const hasLocal = await fetch('./vendor/mediapipe/wasm/vision_wasm_internal.wasm', { method: 'HEAD' })
+      .then(r => r.ok && !(r.headers.get('content-type') || '').includes('html'))
+      .catch(() => false);
+    const mpBase = hasLocal ? './vendor/mediapipe' : CDN;
+    const mpModels = hasLocal ? {
+      hands: './vendor/mediapipe/models/hand_landmarker.task',
+      face: './vendor/mediapipe/models/face_landmarker.task',
+      pose: './vendor/mediapipe/models/pose_landmarker_full.task',
+    } : MODELS;
+    M = await import(/* @vite-ignore */ `${mpBase}/vision_bundle.mjs`);
+    const files = await M.FilesetResolver.forVisionTasks(`${mpBase}/wasm`);
+    const make = async (Task, path, extra) => {     // CPU WASM keeps 100% of the Apple Silicon Metal GPU free for Magenta 3 RT
+      try { return await Task.createFromOptions(files, { baseOptions: { modelAssetPath: path, delegate: 'CPU' }, runningMode: 'VIDEO', ...extra }); }
+      catch { return Task.createFromOptions(files, { baseOptions: { modelAssetPath: path, delegate: 'GPU' }, runningMode: 'VIDEO', ...extra }); }
+    };
+    handsTask = await make(M.HandLandmarker, mpModels.hands, { numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+    status(film ? 'film: ' + film.note + ' · the mouse plays: drag a string, move across to pluck' : 'show both hands');
+    make(M.FaceLandmarker, mpModels.face, { numFaces: 1, outputFaceBlendshapes: true }).then(t => { faceTask = t; }).catch(() => {});
+    window.__makePose = () => poseTask || make(M.PoseLandmarker, mpModels.pose, { numPoses: 1 }).then(t => (poseTask = t));
+    if (S.skeleton === 'full') window.__makePose();
+  } catch (e) { status('the tracker did not load (' + e.message + '); the mouse still plays'); }
+  return true;
+}
+let statusText = '';
+const status = t => { statusText = t; $('status').textContent = t; };
+
+// ─── mouse and touch ────────────────────────────────────────────────────────────────────────────────────
+const mouse = { p: null, down: null, grab: null, pad: false, moved: false, t: 0 };
+cv.addEventListener('pointerdown', e => {
+  initAudio();
+  const p = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId);
+  mouse.down = p; mouse.moved = false; mouse.pad = e.shiftKey;
+  const hit = e.shiftKey ? null : hitTest(p);
+  mouse.grab = hit ? { ...hit, last: { ...p } } : null;
+  if (hit) {
+    if (editMode) editFocus = hit.obj;
+    if (hit.kind === 'pad') strike(hit.obj, clamp(dist(p, hit.obj) / hit.obj.r), 0.75, Math.atan2(p.y - hit.obj.y, p.x - hit.obj.x));
+  } else {
+    draft = { a: { ...p }, b: { ...p }, mouse: true, pad: e.shiftKey };
+  }
+});
+cv.addEventListener('pointermove', e => {
+  const p = { x: e.clientX, y: e.clientY }, now = performance.now();
+  if (mouse.down) {
+    if (dist(p, mouse.down) > 6) mouse.moved = true;
+    if (mouse.grab && mouse.moved) moveHeld(mouse.grab, p);
+    else if (draft?.mouse) draft.b = { ...p };
+  } else if (mouse.p && e.pointerType === 'mouse') {  // deliberate cursor swipe plucks a string
+    const speed = dist(mouse.p, p) / Math.max(0.008, (now - mouse.t) / 1000);
+    if (speed > 260) {
+      const vel = clamp(speed / 1400, 0.15, 1);
+      for (const s of strings) {
+        const t = segCross(mouse.p, p, s.a, s.b);
+        if (t > 0.04 && t < 0.96 && now - (cooldown.get('m' + s.id) || 0) > 140) { cooldown.set('m' + s.id, now); pluck(s, t, vel); }
+      }
+    }
+  }
+  if (mouse.p && dist(mouse.p, p) > 2) mouse.v = { x: p.x - mouse.p.x, y: p.y - mouse.p.y };
+  mouse.p = p; mouse.t = now;
+});
+const pointerUp = e => {
+  const p = { x: e.clientX, y: e.clientY };
+  if (mouse.grab) {
+    if (mouse.moved) release(mouse.grab, p);
+    else if (mouse.grab.kind === 'string' || mouse.grab.kind === 'end') {
+      const s = mouse.grab.obj;
+      const { t } = segDist(p, s.a, s.b);
+      if (editMode) editFocus = s;
+      pluck(s, clamp(t, 0.08, 0.92), 0.75);
+    }
+  }
+  if (draft?.mouse) {
+    if (draft.pad) {
+      const r = dist(draft.a, draft.b);
+      if (r > 18) { const pd = addPad(draft.a.x, draft.a.y, r, true); if (editMode) editFocus = pd; strike(pd, 0.3, 0.6, 0, { preview: true }); save(); made(); }
+    } else if (dist(draft.a, draft.b) > 40) {
+      const s = addString(draft.a, draft.b, true);
+      if (editMode) editFocus = s;
+      pluck(s, 0.35, 0.6, { preview: true });
+      save(); made();
+    }
+    draft = null;
+  }
+  mouse.down = mouse.grab = null;
+};
+cv.addEventListener('pointerup', pointerUp);
+cv.addEventListener('pointercancel', pointerUp);
+cv.addEventListener('dblclick', e => { const hit = hitTest({ x: e.clientX, y: e.clientY }); if (hit) remove(hit.obj); });
+addEventListener('keydown', e => {
+  if (['SELECT', 'INPUT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName) || !$('mapper').hidden) return;
+  if (e.key === 'e' || e.key === 'E') setEditMode(!editMode);
+  if (e.key === 'Escape' && editMode) setEditMode(false);
+  if (e.key === 'h' || e.key === 'H') $('help').classList.toggle('hidden');
+  if (e.key === ' ' && mouse.p) {                    // the mouse's clap: throw from the cursor the way it is moving
+    e.preventDefault(); initAudio();
+    const v = mouse.v || { x: 0, y: -1 }, L = Math.hypot(v.x, v.y) || 1;
+    throwBall(mouse.p, v.x / L, v.y / L, 0.6);
+  }
+  if (e.key === 'Backspace' || e.key === 'Delete') { const o = history.at(-1); if (o) remove(o); }
+});
+
+// ─── panel ──────────────────────────────────────────────────────────────────────────────────────────────
+NAMES.forEach((n, i) => $('s-root').add(new Option(n, i)));
+Object.keys(SCALES).forEach(n => $('s-scale').add(new Option(n, n)));
+for (const k of ['root', 'scale', 'octave', 'pitchFrom', 'sustain', 'reverb', 'fingers', 'mirror', 'skeleton', 'face']) {
+  const el = $('s-' + k);
+  if (el.type === 'checkbox') el.checked = S[k]; else el.value = S[k];
+  el.addEventListener('input', () => {
+    S[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' || k === 'root' ? +el.value : el.value;
+    if (['root', 'scale', 'octave', 'pitchFrom'].includes(k)) tuneAll();
+    if (k === 'reverb' && send) send.gain.value = S.reverb;
+    if (k === 'skeleton' && S.skeleton === 'full' && window.__makePose) window.__makePose();
+    store.set('hand-strings-settings', S);
+  });
+}
+$('mode-btn').onclick = () => setEditMode(!editMode);
+$('b-edit').onclick = () => setEditMode(!editMode);
+$('b-undo').onclick = () => { const o = history.at(-1); if (o) remove(o); };
+$('b-clear').onclick = () => { strings.length = pads.length = history.length = 0; save(); };
+$('b-seed').onclick = () => seed();
+$('b-help').onclick = () => $('help').classList.toggle('hidden');
+
+// ─── instrument configs (save / load / export / import) ─────────────────────────────────────────────────
+const CFG_STORE_KEY = 'airstrings-mrt3-configs';
+const BUILTIN_CONFIGS = {
+  'Default Harp & Drums': null,
+  'One-String Slide Guitar': {
+    version: 1, name: 'One-String Slide Guitar', W: 1280, H: 720,
+    strings: [{ a: { x: 240, y: 360 }, b: { x: 1040, y: 360 } }],
+    pads: [{ x: 640, y: 590, r: 58 }],
+    settings: { root: 2, scale: 'minor pentatonic', octave: 2, pitchFrom: 'length', sustain: 4.5, reverb: 0.35, fingers: 'index' },
+    mrt3: { prompt: 'upright jazz bass and brushed drums', role: 'bass+drums', wet: 0.9, gain: 6, cfga: 0.7, cfgm: 1.4 },
+  },
+  'Pentatonic Vertical Harp': {
+    version: 1, name: 'Pentatonic Vertical Harp', W: 1280, H: 720,
+    strings: [0, 1, 2, 3, 4, 5, 6].map(i => ({
+      a: { x: 240 + i * 130, y: 140 + i * 18 },
+      b: { x: 240 + i * 130, y: 580 - i * 18 },
+    })),
+    pads: [],
+    settings: { root: 0, scale: 'major pentatonic', octave: 3, pitchFrom: 'length', sustain: 4.0, reverb: 0.45, fingers: 'all' },
+    mrt3: { prompt: 'warm cello and lush orchestral strings', role: 'other', wet: 0.9, gain: 6, cfga: 0.7, cfgm: 1.4 },
+  },
+};
+
+function getSavedConfigs() {
+  const saved = store.get(CFG_STORE_KEY);
+  return saved && typeof saved === 'object' ? saved : {};
+}
+
+function captureConfig(name) {
+  return {
+    version: 1,
+    name: name || 'Untitled Instrument',
+    savedAt: new Date().toISOString(),
+    W, H,
+    strings: strings.map(s => ({ a: { x: Math.round(s.a.x), y: Math.round(s.a.y) }, b: { x: Math.round(s.b.x), y: Math.round(s.b.y) } })),
+    pads: pads.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), r: Math.round(p.r) })),
+    settings: { root: S.root, scale: S.scale, octave: S.octave, pitchFrom: S.pitchFrom, sustain: S.sustain, reverb: S.reverb, fingers: S.fingers },
+    mrt3: {
+      prompt: $('mrt-prompt')?.value || '',
+      role: $('mrt-role')?.value || 'bass+drums',
+      wet: parseFloat($('mrt-wet')?.value ?? 0.9),
+      gain: parseFloat($('mrt-gain')?.value ?? 6),
+      cfga: parseFloat($('mrt-cfga')?.value ?? 0.7),
+      cfgm: parseFloat($('mrt-cfgm')?.value ?? 1.4),
+    },
+  };
+}
+
+function applyConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return false;
+  if (cfg.settings && typeof cfg.settings === 'object') {
+    for (const k of ['root', 'scale', 'octave', 'pitchFrom', 'sustain', 'reverb', 'fingers']) {
+      if (cfg.settings[k] !== undefined) {
+        S[k] = cfg.settings[k];
+        const el = $('s-' + k);
+        if (el) el.value = S[k];
+      }
+    }
+    if (send) send.gain.value = S.reverb;
+    store.set('hand-strings-settings', S);
+  }
+  const srcW = cfg.W > 0 ? cfg.W : W, srcH = cfg.H > 0 ? cfg.H : H;
+  const kx = W / srcW, ky = H / srcH, km = Math.min(W, H) / Math.min(srcW, srcH);
+  strings.length = pads.length = history.length = 0;
+  (cfg.strings || []).forEach(s => {
+    if (s?.a && s?.b) addString({ x: s.a.x * kx, y: s.a.y * ky }, { x: s.b.x * kx, y: s.b.y * ky }, true);
+  });
+  (cfg.pads || []).forEach(p => {
+    if (p && p.r > 0) addPad(p.x * kx, p.y * ky, p.r * km, true);
+  });
+  tuneAll(); save();
+  if (cfg.mrt3 && typeof cfg.mrt3 === 'object') {
+    if ($('mrt-prompt') && cfg.mrt3.prompt) $('mrt-prompt').value = cfg.mrt3.prompt;
+    if ($('mrt-role') && cfg.mrt3.role) $('mrt-role').value = cfg.mrt3.role;
+    if ($('mrt-wet') && Number.isFinite(cfg.mrt3.wet)) { $('mrt-wet').value = cfg.mrt3.wet; window.__mrt3?.setWet(cfg.mrt3.wet); }
+    if ($('mrt-gain') && Number.isFinite(cfg.mrt3.gain)) $('mrt-gain').value = cfg.mrt3.gain;
+    if ($('mrt-cfga') && Number.isFinite(cfg.mrt3.cfga)) $('mrt-cfga').value = cfg.mrt3.cfga;
+    if ($('mrt-cfgm') && Number.isFinite(cfg.mrt3.cfgm)) $('mrt-cfgm').value = cfg.mrt3.cfgm;
+    window.__mrt3?.setParams({
+      prompt: $('mrt-prompt')?.value.trim(),
+      role: $('mrt-role')?.value,
+      input_gain_db: parseFloat($('mrt-gain')?.value ?? 6),
+      cfg_audio: parseFloat($('mrt-cfga')?.value ?? 0.7),
+      cfg_musiccoca: parseFloat($('mrt-cfgm')?.value ?? 1.4),
+    });
+  }
+  return true;
+}
+
+function refreshConfigList(selectName = null) {
+  const sel = $('cfg-list');
+  const saved = getSavedConfigs();
+  const prev = selectName || sel.value;
+  sel.innerHTML = '';
+  const ogSaved = document.createElement('optgroup'); ogSaved.label = 'Saved';
+  const savedNames = Object.keys(saved).sort();
+  savedNames.forEach(n => ogSaved.appendChild(new Option(n, 'saved:' + n)));
+  if (savedNames.length) sel.appendChild(ogSaved);
+  const ogBuilt = document.createElement('optgroup'); ogBuilt.label = 'Starters';
+  Object.keys(BUILTIN_CONFIGS).forEach(n => ogBuilt.appendChild(new Option(n, 'builtin:' + n)));
+  sel.appendChild(ogBuilt);
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function cfgMsg(t) { $('cfg-msg').textContent = t; }
+
+$('cfg-save').onclick = () => {
+  const name = ($('cfg-name').value || '').trim() || `Instrument ${Object.keys(getSavedConfigs()).length + 1}`;
+  const all = getSavedConfigs();
+  all[name] = captureConfig(name);
+  store.set(CFG_STORE_KEY, all);
+  $('cfg-name').value = name;
+  refreshConfigList('saved:' + name);
+  cfgMsg(`Saved "${name}" (${strings.length} strings, ${pads.length} pads)`);
+};
+$('cfg-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('cfg-save').click(); });
+
+$('cfg-load').onclick = () => {
+  const val = $('cfg-list').value || '';
+  if (val.startsWith('saved:')) {
+    const name = val.slice(6), cfg = getSavedConfigs()[name];
+    if (cfg && applyConfig(cfg)) { $('cfg-name').value = name; cfgMsg(`Loaded "${name}"`); }
+  } else if (val.startsWith('builtin:')) {
+    const name = val.slice(8), cfg = BUILTIN_CONFIGS[name];
+    if (cfg === null) { seed(); cfgMsg(`Loaded "${name}"`); }
+    else if (cfg && applyConfig(cfg)) { $('cfg-name').value = name; cfgMsg(`Loaded "${name}"`); }
+  }
+};
+
+$('cfg-del').onclick = () => {
+  const val = $('cfg-list').value || '';
+  if (!val.startsWith('saved:')) { cfgMsg('Built-in starters cannot be deleted.'); return; }
+  const name = val.slice(6), all = getSavedConfigs();
+  delete all[name];
+  store.set(CFG_STORE_KEY, all);
+  refreshConfigList();
+  cfgMsg(`Deleted "${name}"`);
+};
+
+$('cfg-export').onclick = () => {
+  const name = ($('cfg-name').value || '').trim() || 'airstrings-instrument';
+  const cfg = captureConfig(name);
+  const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-') + '.airstrings.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  cfgMsg(`Exported "${a.download}"`);
+};
+
+$('cfg-import').onclick = () => $('cfg-file').click();
+$('cfg-file').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const cfg = JSON.parse(await file.text());
+    if (!applyConfig(cfg)) throw new Error('Invalid config format');
+    const name = (cfg.name || file.name.replace(/\.airstrings\.json$|\.json$/i, '')).trim();
+    const all = getSavedConfigs();
+    all[name] = captureConfig(name);
+    store.set(CFG_STORE_KEY, all);
+    $('cfg-name').value = name;
+    refreshConfigList('saved:' + name);
+    cfgMsg(`Imported & saved "${name}"`);
+  } catch (err) {
+    cfgMsg('Import failed: ' + err.message);
+  }
+});
+
+refreshConfigList();
+
+async function begin(withCamera, filmKey) {
+  await initAudio();
+  $('start').style.display = 'none';
+  if (withCamera && !(await startCamera(filmKey))) { $('start').style.display = ''; $('go-cam').textContent = 'Try the camera again'; return; }
+  if (!withCamera) status('mouse: drag a string, shift-drag a pad, move across to pluck');
+}
+$('go-cam').onclick = () => begin(true);
+$('go-mouse').onclick = () => begin(false);
+$('film-pick').innerHTML = Object.entries(FILMS).map(([k, f]) => `<option value="${k}">${f.title}: ${f.note}</option>`).join('');
+$('go-film').onclick = () => begin(true, $('film-pick').value);
+
+// ─── drawing ────────────────────────────────────────────────────────────────────────────────────────────
+function resize() {
+  if (!(innerWidth > 0 && innerHeight > 0)) return;  // a hidden frame has no size yet
+  const kx = innerWidth / W, ky = innerHeight / H, km = Math.min(innerWidth, innerHeight) / Math.min(W, H);
+  W = innerWidth; H = innerHeight;
+  const dpr = devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if ((kx !== 1 || ky !== 1) && Number.isFinite(kx * ky * km)) {
+    strings.forEach(s => { s.a.x *= kx; s.a.y *= ky; s.b.x *= kx; s.b.y *= ky; });
+    pads.forEach(p => { p.x *= kx; p.y *= ky; p.r *= km; });
+    tuneAll(); save();
+  }
+}
+const hue = m => (((m % 12) + 12) % 12) * 30;
+function label(text, x, y, color) {
+  g.font = '600 12px system-ui, sans-serif'; const w = g.measureText(text).width + 10;
+  g.fillStyle = 'rgba(10,10,14,0.7)'; g.beginPath(); g.roundRect(x - w / 2, y - 9, w, 18, 9); g.fill();
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y + 0.5);
+}
+function drawString(s, now, held) {
+  const L = dist(s.a, s.b), nx = -(s.b.y - s.a.y) / (L || 1), ny = (s.b.x - s.a.x) / (L || 1);
+  const col = `hsl(${hue(s.midi)} 85% 68%)`;
+  let A = 0, age = 0;
+  if (s.hit) { age = (now - s.hit.t) / 1000; A = s.hit.vel * Math.min(46, L * 0.14) * Math.exp(-age * Math.max(1.6, 6.9 / s.hit.T60)); if (A < 0.2) A = 0; }   // exaggerated, so you can see it
+  const fv = 2.2 + clamp(s.midi - 36, 0, 48) * 0.05;   // a slowed-down stand-in for the string's frequency, so the eye can follow it
+  g.lineCap = 'round';
+  g.strokeStyle = col; g.lineWidth = 1.5 + 2.5 * (1 - s.damp) + (A ? 1 : 0);
+  g.shadowColor = col; g.shadowBlur = A ? 16 : held ? 10 : 4;
+  g.beginPath();
+  const pos = s.hit?.pos ?? 0.5, steps = A ? 120 : 1;
+  const amps = [];                                  // the first 8 modes: excited by where you plucked, the higher ones dying sooner
+  for (let n = 1; n <= 8; n++) amps.push(Math.sin(n * Math.PI * pos) / n * Math.exp(-age * n * (0.5 + 3 * s.damp)) * Math.cos(2 * Math.PI * fv * Math.sqrt(n) * n * age));
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    let d = 0; for (let n = 1; n <= 8; n++) d += amps[n - 1] * Math.sin(n * Math.PI * u);
+    d *= 1.4 * A;
+    const x = s.a.x + (s.b.x - s.a.x) * u + nx * d, y = s.a.y + (s.b.y - s.a.y) * u + ny * d;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.stroke(); g.shadowBlur = 0;
+  for (const e of [s.a, s.b]) { g.fillStyle = '#111'; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(e.x, e.y, 6, 0, 7); g.fill(); g.stroke(); }
+  const m = mid(s.a, s.b), side = ny > 0 ? -1 : 1;
+  label(noteName(s.midi), m.x + nx * 18 * side, m.y + ny * 18 * side, col);
+}
+const RING = [0, 1, 2, 0, 3, 1, 4, 2];               // the drum head's modes, by how many times they wave around the rim (0: the whole head breathes)
+function drawPad(p, now, held) {
+  const col = `hsl(${hue(p.midi)} 75% 62%)`, m = MATERIAL[p.mat];
+  let k = 0, age = 9;
+  if (p.hit) { age = (now - p.hit.t) / 1000; k = p.hit.vel * Math.exp(-age * 5 / Math.max(0.4, p.hit.T)); }
+  const outline = scale => {                        // the rim, wobbling in the modes the hit excited, aimed where it landed
+    g.beginPath();
+    const live = p.hit && age < 4, h = p.hit || {}, amps = [];
+    if (live) m.modes.slice(0, 8).forEach((ratio, i) => {
+      const a = (i === 0 ? 1 - 0.55 * h.r : (0.25 + 0.75 * h.r) / (i + 1) ** 0.4) * Math.exp(-age * (1.4 + 0.8 * i) / Math.max(0.5, Math.min(2, h.T)));
+      amps.push([RING[i], a * Math.cos(2 * Math.PI * 2.2 * Math.sqrt(ratio) * age)]);
+    });
+    for (let j = 0; j <= 96; j++) {
+      const th = j / 96 * 2 * Math.PI;
+      let d = 0; for (const [ring, a] of amps) d += a * Math.cos(ring * (th - h.angle));
+      const r = p.r * scale * (1 + (live ? 0.22 * h.vel * d : 0));
+      j ? g.lineTo(p.x + r * Math.cos(th), p.y + r * Math.sin(th)) : g.moveTo(p.x + r * Math.cos(th), p.y + r * Math.sin(th));
+    }
+  };
+  g.fillStyle = `hsl(${hue(p.midi)} 70% 50% / ${0.14 + 0.45 * k})`;
+  g.strokeStyle = col; g.lineWidth = held ? 3 : 2; g.shadowColor = col; g.shadowBlur = 6 + 24 * k;
+  outline(1); g.fill(); g.stroke(); g.shadowBlur = 0;
+  if (p.mat === 'glass' || p.mat === 'bell') { g.lineWidth = 1; outline(0.82); g.stroke(); }
+  if (p.mat === 'drum') { g.lineWidth = 1; g.setLineDash([3, 5]); outline(0.9); g.stroke(); g.setLineDash([]); }
+  if (age < 0.6) { g.strokeStyle = `hsl(${hue(p.midi)} 90% 75% / ${1 - age / 0.6})`; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + age * 1.2), 0, 7); g.stroke(); }
+  label(noteName(p.midi) + ' · ' + p.mat, p.x, p.y, col);
+}
+function drawLines(pts, conns, color, width) {
+  if (!pts || !conns) return;
+  g.strokeStyle = color; g.lineWidth = width; g.beginPath();
+  for (const c of conns) { const a = pts[c.start], b = pts[c.end]; if (a && b) { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); } }
+  g.stroke();
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (camera && video.videoWidth) {
+    const s = Math.max(W / video.videoWidth, H / video.videoHeight);
+    fit = { dw: video.videoWidth * s, dh: video.videoHeight * s }; fit.ox = (W - fit.dw) / 2; fit.oy = (H - fit.dh) / 2;
+    if (handsTask && video.currentTime !== frame.vt) {
+      frame.vt = video.currentTime;
+      try {
+        updateHands(handsTask.detectForVideo(video, now), now);
+        if (faceTask && S.face && (frame.n = (frame.n || 0) + 1) % 2 === 0) updateFace(faceTask.detectForVideo(video, now), now);
+        if (poseTask && S.skeleton === 'full') posePts = poseTask.detectForVideo(video, now).landmarks?.[0]?.map(toScreen) || null;
+        if (statusText === 'show both hands' && hands[0].present && hands[1].present) status('pinch with both hands and pull apart');
+      } catch (e) { console.warn(e); }
+    }
+  }
+  applyFace(now);
+  stepBalls(now, Math.min(0.033, (now - (frame.last || now)) / 1000)); frame.last = now;
+  g.fillStyle = '#0c0c0f'; g.fillRect(0, 0, W, H);
+  if (camera && video.videoWidth && S.mirror > 0) {   // the mirror
+    g.save(); g.globalAlpha = S.mirror;
+    if (film) g.drawImage(video, fit.ox, fit.oy, fit.dw, fit.dh);
+    else { g.translate(fit.ox + fit.dw, fit.oy); g.scale(-1, 1); g.drawImage(video, 0, 0, fit.dw, fit.dh); }
+    g.restore();
+    g.fillStyle = 'rgba(8,8,12,0.38)'; g.fillRect(0, 0, W, H);
+  }
+  const held = new Set([...hands.map(h => h.grab?.obj), mouse.grab?.obj].filter(Boolean));
+  const grabbing = hands.some(h => h.grab) || (mouse.grab && mouse.moved);
+  const placingPad = heart.progress > 0 || draft?.pad || [...held].some(o => pads.includes(o));
+  if (placingPad) {                                 // pads: height chooses the material
+    g.font = '12px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    MATS.forEach((m, i) => { const y = H * i / MATS.length; g.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.06)'; g.fillRect(0, y, W, H / MATS.length); g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillText(m, 12, y + H / MATS.length / 2); });
+  }
+  if (grabbing) {                                   // the bin
+    const t = TRASH(), over = [...hands.filter(h => h.grab).map(h => h.pinchPt), mouse.grab && mouse.moved ? mouse.p : null].some(p => p && inTrash(p));
+    g.fillStyle = over ? 'rgba(200,102,79,0.55)' : 'rgba(200,102,79,0.2)'; g.beginPath(); g.arc(t.x, t.y, t.r, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.font = '600 20px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('✕', t.x, t.y + 1);
+  }
+  pads.forEach(p => {
+    g.save();
+    if (editMode && p !== editFocus) g.globalAlpha = 0.25;
+    drawPad(p, now, held.has(p));
+    g.restore();
+  });
+  drawBalls(now);
+  if (MIDI.aimShown && now - MIDI.aimShown < 1200) {   // where a MIDI-thrown ball will go
+    const c = center(), a = 1 - (now - MIDI.aimShown) / 1200;
+    g.strokeStyle = `rgba(242,193,78,${a})`; g.lineWidth = 3; g.beginPath(); g.moveTo(c.x, c.y);
+    g.lineTo(c.x + 70 * Math.cos(MIDI.aim), c.y + 70 * Math.sin(MIDI.aim)); g.stroke();
+  }
+  strings.forEach(s => {
+    g.save();
+    if (editMode && s !== editFocus) g.globalAlpha = 0.25;
+    drawString(s, now, held.has(s));
+    g.restore();
+  });
+  if (draft) {
+    if (draft.pad) { g.strokeStyle = 'rgba(242,193,78,0.8)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(draft.a.x, draft.a.y, dist(draft.a, draft.b), 0, 7); g.stroke(); g.setLineDash([]); }
+    else { const pre = { a: draft.a, b: draft.b }; tuneString(pre); g.setLineDash([8, 6]); drawString(pre, now, true); g.setLineDash([]); }
+  }
+  if (heart.progress > 0 && heart.c) {              // the ring filling up while it is held
+    g.strokeStyle = 'rgba(242,193,78,0.9)'; g.lineWidth = 4;
+    g.beginPath(); g.arc(heart.c.x, heart.c.y, Math.max(24, heart.r), -Math.PI / 2, -Math.PI / 2 + heart.progress * 2 * Math.PI); g.stroke();
+  }
+  if (S.skeleton === 'full') {
+    drawLines(posePts, M?.PoseLandmarker?.POSE_CONNECTIONS, 'rgba(255,255,255,0.35)', 2);
+    if (face.present && M) for (const k of ['FACE_LANDMARKS_FACE_OVAL', 'FACE_LANDMARKS_LIPS', 'FACE_LANDMARKS_LEFT_EYE', 'FACE_LANDMARKS_RIGHT_EYE', 'FACE_LANDMARKS_LEFT_EYEBROW', 'FACE_LANDMARKS_RIGHT_EYEBROW'])
+      drawLines(face.pts, M.FaceLandmarker[k], 'rgba(242,193,78,0.5)', 1.2);
+  }
+  hands.forEach(h => {
+    if (!h.present) return;
+    if (S.skeleton !== 'off') drawLines(h.pts, M?.HandLandmarker?.HAND_CONNECTIONS, 'rgba(255,255,255,0.45)', 2);
+    for (const tip of TIP_SETS[S.fingers]) { g.fillStyle = editMode ? '#f2c14e' : '#fff'; g.beginPath(); g.arc(h.pts[tip].x, h.pts[tip].y, 4, 0, 7); g.fill(); }
+    if (editMode) {
+      const close = clamp((0.7 - h.pd) / 0.42), p = h.pinchPt;   // pinch-to-drag ring (Edit Mode)
+      if (close > 0) {
+        g.strokeStyle = h.pinch ? '#f2c14e' : `rgba(242,193,78,${0.25 + 0.5 * close})`; g.lineWidth = 2;
+        g.beginPath(); g.arc(p.x, p.y, 14 - 6 * close, 0, 7); g.stroke();
+        if (h.pinch) { g.fillStyle = 'rgba(242,193,78,0.5)'; g.fill(); }
+        if (!h.pinch) { const hit = hitTest(p, Math.max(22, h.scale * 0.35)); if (hit) { const q = hit.kind === 'end' ? hit.obj[hit.end] : hit.kind === 'pad' ? hit.obj : p; g.strokeStyle = '#fff'; g.setLineDash([3, 3]); g.beginPath(); g.arc(q.x, q.y, 16, 0, 7); g.stroke(); g.setLineDash([]); } }
+      }
+    } else if (h.holdProgress > 0.04 && h.pinchPt) {
+      const { x, y } = h.pinchPt, r = 18;
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#f2c14e'; g.lineWidth = 3.5;
+      g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + h.holdProgress * Math.PI * 2); g.stroke();
+    } else if (h.grab && h.pinchPt) {
+      g.fillStyle = 'rgba(242,193,78,0.55)'; g.strokeStyle = '#f2c14e'; g.lineWidth = 2;
+      g.beginPath(); g.arc(h.pinchPt.x, h.pinchPt.y, 10, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+  });
+  if (twoPinch.progress > 0.04 && hands[0].pinchPt && hands[1].pinchPt) {  // 2s two-hand pinch rings (no labels)
+    for (const p of [hands[0].pinchPt, hands[1].pinchPt]) {
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3.5;
+      g.beginPath(); g.arc(p.x, p.y, 22, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#f2c14e'; g.lineWidth = 4;
+      g.beginPath(); g.arc(p.x, p.y, 22, -Math.PI / 2, -Math.PI / 2 + twoPinch.progress * Math.PI * 2); g.stroke();
+    }
+  }
+  const fp = $('face');                             // the face meters
+  fp.style.display = camera && S.face && faceTask ? 'block' : 'none';
+  if (camera) {
+    const on = face.present;
+    $('f-jaw').style.width = (on ? face.jaw * 100 : 0) + '%';
+    $('f-brow').style.width = (on ? face.brow * 100 : 0) + '%';
+    $('f-smile').style.width = (on ? face.smile * 100 : 0) + '%';
+    $('f-eyes').className = 'm' + (face.hold ? ' on' : '');
+  }
+}
+
+if (innerHeight < 760 || innerWidth < 900) $('panel').open = false;
+resize(); load();
+addEventListener('resize', resize);
+addEventListener('load', resize);
+requestAnimationFrame(frame);
+window.__hs = { strings, pads, hands, balls, throwBall, MIDI, onMidi, S, pluck, strike, face, updateHands, get fit() { return fit; } };   // for poking at it from the console
+</script>
+<script type="module">
+import { MRT3Client } from './mrt3-client.js';
+
+const $m = id => document.getElementById(id);
+const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+const defaultWs = location.port === '8787' ? `${wsProto}://${location.host}/ws` : 'ws://127.0.0.1:8787/ws';
+const wsUrl = new URLSearchParams(location.search).get('ws') || defaultWs;
+
+let attached = false;
+let lastFacePush = 0;
+
+const mrt = new MRT3Client({
+  url: wsUrl,
+  onStatus(state, text) {
+    $m('mrt-dot').className = 'dot ' + state;
+    $m('mrt-status').textContent = text;
+    $m('mrt-toggle').textContent = state === 'live' ? 'Disconnect' : state === 'connecting' ? 'Connecting…' : 'Connect & Jam';
+    if (state !== 'live') $m('mrt-step').textContent = state;
+  },
+  onTelemetry(t) {
+    const ok = t.step_ms <= 40.0;
+    $m('mrt-step').textContent = `${t.step_ms.toFixed(1)} ms / 40 ms`;
+    $m('mrt-step').style.color = ok ? '#52d17c' : '#f2c14e';
+    $m('mrt-indb').textContent = `${t.in_dbfs.toFixed(0)} dB`;
+    $m('mrt-outdb').textContent = `${t.out_dbfs.toFixed(0)} dB`;
+    $m('mrt-inbar').style.width = Math.max(0, Math.min(100, (t.in_dbfs + 60) * 1.67)) + '%';
+    $m('mrt-outbar').style.width = Math.max(0, Math.min(100, (t.out_dbfs + 60) * 1.67)) + '%';
+  },
+});
+
+async function ensureAttached() {
+  if (attached) return true;
+  if (!window.__mrtAudio) return false;
+  const { ac, comp } = window.__mrtAudio;
+  await mrt.attach(ac, comp, ac.destination);
+  mrt.setWet(parseFloat($m('mrt-wet').value));
+  attached = true;
+  return true;
+}
+
+window.__onAudioReady = (ac, comp) => {
+  window.__mrtAudio = { ac, comp };
+};
+
+function sendAllParams() {
+  mrt.setParams({
+    prompt: $m('mrt-prompt').value.trim(),
+    role: $m('mrt-role').value,
+    input_gain_db: parseFloat($m('mrt-gain').value),
+    cfg_audio: parseFloat($m('mrt-cfga').value),
+    cfg_musiccoca: parseFloat($m('mrt-cfgm').value),
+  });
+}
+
+$m('mrt-toggle').addEventListener('click', async () => {
+  if (mrt.connected) {
+    mrt.disconnect();
+    return;
+  }
+  if (!(await ensureAttached())) {
+    $m('mrt-status').textContent = 'Click "Start with camera" or "Mouse only" first!';
+    return;
+  }
+  mrt.connect(wsUrl);
+  setTimeout(sendAllParams, 250);
+});
+
+$m('mrt-reset').addEventListener('click', () => mrt.reset());
+$m('mrt-apply').addEventListener('click', sendAllParams);
+$m('mrt-prompt').addEventListener('keydown', e => { if (e.key === 'Enter') sendAllParams(); });
+$m('mrt-role').addEventListener('change', sendAllParams);
+$m('mrt-gain').addEventListener('input', sendAllParams);
+$m('mrt-cfga').addEventListener('input', sendAllParams);
+$m('mrt-cfgm').addEventListener('input', sendAllParams);
+$m('mrt-wet').addEventListener('input', () => mrt.setWet(parseFloat($m('mrt-wet').value)));
+$m('mrt-cushion').addEventListener('change', () => mrt.setCushion(parseInt($m('mrt-cushion').value, 10)));
+
+$m('mrt-chips').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  $m('mrt-chips').querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  chip.classList.add('active');
+  $m('mrt-prompt').value = chip.dataset.prompt;
+  $m('mrt-role').value = chip.dataset.role;
+  sendAllParams();
+});
+
+// Optional face-to-AI modulation loop (throttled to ~4 Hz)
+setInterval(() => {
+  if (!mrt.connected || !$m('mrt-face').checked || !window.__hs?.face?.present) return;
+  const now = performance.now();
+  if (now - lastFacePush < 250) return;
+  lastFacePush = now;
+  const f = window.__hs.face;
+  const baseWet = parseFloat($m('mrt-wet').value);
+  mrt.setWet(baseWet * (0.75 + 0.5 * f.smile));
+  const baseCfgA = parseFloat($m('mrt-cfga').value);
+  mrt.setParams({ cfg_audio: Math.min(2.5, baseCfgA + f.jaw * 0.8) });
+}, 250);
+
+window.__mrt3 = mrt;
+</script>
+</body>
+</html>

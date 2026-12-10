@@ -15,6 +15,7 @@ Ten small, readable three.js programs, from a spinning cube to a body you can pl
 | 08 | One line: a face or figure drawn without lifting the pen (after Picasso) |
 | 09 | Paint marks: points on the body leave strokes in space (after Ghostcatching) |
 | ⇩ | Tutorial: one file you can double-click |
+| ♪ | [Strings in the Air](airstrings.html): standalone hand-tracked Karplus–Strong strings and struck pads in Web Audio ([× Magenta 3 RT version](airstrings-mrt3.html)) |
 
 ## Online
 
@@ -49,3 +50,15 @@ Webcam, public-domain films from the [Mediathèque](https://languel.github.io/me
 ## With Artist–Model Studio
 
 [Artist–Model Studio](https://github.com/languel/artistmodelstudio) has a three.js board kind: a board whose code is a three.js sketch (an ES module that imports `three` and common addons), running live beside p5.js and studio-script boards. The sketches in these lessons are written to move there: `lib/` holds the reusable parts.
+
+## Strings in the Air (and Magenta 3 RT)
+
+`airstrings.html` is a standalone Web Audio + MediaPipe hand-tracked instrument (camera, mouse, or silent films) with zero backend dependencies.
+
+`airstrings-mrt3.html` adds a live **Magenta 3 RT** accompaniment panel. To enable the AI bandmate locally (requires Apple Silicon + a `magenta-realtime` Python environment):
+
+```
+python3 mrt3_bridge.py --host 127.0.0.1 --port 8787
+```
+
+Then open `airstrings-mrt3.html` (via `npm start` or directly from `http://127.0.0.1:8787/airstrings-mrt3.html`) and click **Connect & Jam**. You can also attach the floating HUD to any Web Audio lesson or page with `import('http://127.0.0.1:8787/mrt3-overlay.js')`.

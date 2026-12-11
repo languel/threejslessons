@@ -494,12 +494,18 @@
         <label class="ctrl"><span data-tip="Octave span around normal pad size (8% of screen). Negative = bigger is lower; positive = bigger is higher.">Pitch range</span><span class="ctrl-r"><input id="pm-pad-prange" type="range" min="-3" max="3" step="0.25"><span class="val" id="v-pad-prange"></span></span></label>
         <label class="ctrl"><span>Material</span>
           <select id="pm-pad-mat">
-            <option value="auto">auto (by height)</option>
-            <option value="glass">glass</option>
-            <option value="bell">bell</option>
-            <option value="vibes">vibes</option>
-            <option value="marimba">marimba</option>
             <option value="drum">drum</option>
+            <option value="tapan">tapan (balkan)</option>
+            <option value="dumbek">dumbek / darbuka</option>
+            <option value="tabla">tabla</option>
+            <option value="djembe">djembe (african)</option>
+            <option value="talking">talking drum</option>
+            <option value="frame">frame drum / bendir</option>
+            <option value="marimba">marimba</option>
+            <option value="vibes">vibes</option>
+            <option value="bell">bell</option>
+            <option value="glass">glass</option>
+            <option value="auto">auto (by height)</option>
           </select>
         </label>
         <label class="ctrl"><span>Ring decay</span><span class="ctrl-r"><input id="pm-pad-ring" type="range" min="0.2" max="3" step="0.05"><span class="val" id="v-pad-ring"></span></span></label>
@@ -508,6 +514,7 @@
         <label class="ctrl"><span>High damping</span><span class="ctrl-r"><input id="pm-pad-hdamp" type="range" min="0.2" max="1.5" step="0.02"><span class="val" id="v-pad-hdamp"></span></span></label>
         <label class="ctrl"><span>Pitch drop</span><span class="ctrl-r"><input id="pm-pad-drop" type="range" min="0" max="0.25" step="0.005"><span class="val" id="v-pad-drop"></span></span></label>
         <label class="ctrl"><span>Edge ring</span><span class="ctrl-r"><input id="pm-pad-edge" type="range" min="0" max="1" step="0.02"><span class="val" id="v-pad-edge"></span></span></label>
+        <label class="ctrl"><span data-tip="Tap or bend fingers anywhere inside the drum (Center = Bass, Mid = Tone, Outside dotted ring = Rim slap). Rest your other hand on the pad to mute (flat) or bend pitch (curled).">Real-drum surface</span><input id="pm-pad-surface" type="checkbox"></label>
         <label class="ctrl"><span>Pad level</span><span class="ctrl-r"><input id="pm-pad-gain" type="range" min="0" max="1.5" step="0.02"><span class="val" id="v-pad-gain"></span></span></label>
         <div class="btns">
           <button class="ghost" id="pad-scope-btn" style="flex:1;">Apply to all</button>
@@ -655,7 +662,7 @@
 
 <div id="help">
   <b>Play</b>: swipe to pluck · poke/click pad to hit · click string to pluck · <b>one-hand pinch (~0.75s)</b> on an end or string → bend/move while playing · <b>two-hand pinch (2s)</b> → new string &amp; Edit mode (solos it).<br>
-  <b>Mouse</b>: drag empty space → new string (shift-drag → pad) · drag endpoint → tune/move · click string/pad → play · right-click → menu / delete · <b>E / Esc</b> Edit mode · <b>F</b> Freeze · <b>H</b> Help.
+  <b>Mouse</b>: drag empty space → new string (shift-drag → pad) · drag endpoint → tune/move · <b>Cmd-drag pad</b> → resize · click → play · right-click → menu · <b>E</b> Edit · <b>F</b> Freeze · <b>H</b> Help.
 </div>
 <div id="ctx-menu" hidden></div>
 
@@ -687,7 +694,7 @@ const SCALES = {
   'whole tone': [0, 2, 4, 6, 8, 10], 'chromatic': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 };
 const DEFAULT_STR = { pitchRange: 1, dampBias: 0, angleTone: 1, bright: 0.75, comb: 1, body: 0.25, gain: 1 };
-const DEFAULT_PAD = { pitchFrom: 'size', pitchRange: -1, matMode: 'auto', ring: 1, mallet: 0.55, spread: 1, hdamp: 0.6, drop: 0.08, edge: 1, gain: 1 };
+const DEFAULT_PAD = { pitchFrom: 'size', pitchRange: -1, matMode: 'tapan', ring: 1.15, mallet: 0.72, spread: 0.96, hdamp: 0.75, drop: 0.16, edge: 0.85, surface: true, gain: 1.25, preset: 'Tapan (Balkan)', lastPreset: 'Tapan (Balkan)' };
 const STRING_PRESETS = {
   'Steel Harp':      { sustain: 3.8, dampBias: -0.06, angleTone: 0.8, bright: 0.85, comb: 1.0, body: 0.20, gain: 1.0 },
   'Nylon Guitar':    { sustain: 3.2, dampBias:  0.12, angleTone: 0.6, bright: 0.50, comb: 0.85, body: 0.68, gain: 1.05 },
@@ -698,14 +705,20 @@ const STRING_PRESETS = {
   'Ethereal Drone':  { sustain: 7.4, dampBias: -0.14, angleTone: 0.5, bright: 0.55, comb: 0.40, body: 0.45, gain: 0.90 },
 };
 const PAD_PRESETS = {
-  'Auto (by height)': { matMode: 'auto',    ring: 1.0,  mallet: 0.55, spread: 1.0,  hdamp: 0.60, drop: 0.08, edge: 1.0, gain: 1.0 },
-  'Crystal Glass':    { matMode: 'glass',   ring: 1.45, mallet: 0.28, spread: 1.0,  hdamp: 0.45, drop: 0.00, edge: 0.8, gain: 0.95 },
-  'Church Bell':      { matMode: 'bell',    ring: 1.85, mallet: 0.72, spread: 1.04, hdamp: 0.42, drop: 0.00, edge: 1.0, gain: 1.05 },
-  'Vibraphone':       { matMode: 'vibes',   ring: 1.30, mallet: 0.24, spread: 1.0,  hdamp: 0.50, drop: 0.00, edge: 0.7, gain: 1.0 },
-  'Warm Marimba':     { matMode: 'marimba', ring: 0.95, mallet: 0.44, spread: 1.0,  hdamp: 0.72, drop: 0.00, edge: 0.6, gain: 1.1 },
-  'Deep Taiko':       { matMode: 'drum',    ring: 1.25, mallet: 0.85, spread: 0.92, hdamp: 0.85, drop: 0.18, edge: 0.7, gain: 1.3 },
-  'Muted Conga':      { matMode: 'drum',    ring: 0.55, mallet: 0.36, spread: 1.05, hdamp: 1.15, drop: 0.12, edge: 0.9, gain: 1.15 },
-  'Metallic Gong':    { matMode: 'bell',    ring: 2.60, mallet: 0.50, spread: 1.28, hdamp: 0.30, drop: 0.00, edge: 1.0, gain: 1.1 },
+  'Tapan (Balkan)':     { matMode: 'tapan',   ring: 1.15, mallet: 0.72, spread: 0.96, hdamp: 0.75, drop: 0.16, edge: 0.85, gain: 1.25 },
+  'Dumbek / Darbuka':   { matMode: 'dumbek',  ring: 0.72, mallet: 0.84, spread: 1.04, hdamp: 0.62, drop: 0.14, edge: 1.00, gain: 1.15 },
+  'Tabla':              { matMode: 'tabla',   ring: 1.20, mallet: 0.58, spread: 1.00, hdamp: 0.52, drop: 0.11, edge: 0.92, gain: 1.15 },
+  'Djembe (African)':   { matMode: 'djembe',  ring: 0.88, mallet: 0.70, spread: 1.00, hdamp: 0.78, drop: 0.19, edge: 0.95, gain: 1.20 },
+  'Talking Drum':       { matMode: 'talking', ring: 1.05, mallet: 0.48, spread: 0.95, hdamp: 0.70, drop: 0.24, edge: 0.75, gain: 1.15 },
+  'Frame Drum / Bendir':{ matMode: 'frame',   ring: 1.35, mallet: 0.36, spread: 1.00, hdamp: 0.58, drop: 0.06, edge: 0.95, gain: 1.10 },
+  'Deep Taiko':         { matMode: 'drum',    ring: 1.25, mallet: 0.85, spread: 0.92, hdamp: 0.85, drop: 0.18, edge: 0.70, gain: 1.30 },
+  'Muted Conga':        { matMode: 'drum',    ring: 0.55, mallet: 0.36, spread: 1.05, hdamp: 1.15, drop: 0.12, edge: 0.90, gain: 1.15 },
+  'Warm Marimba':       { matMode: 'marimba', ring: 0.95, mallet: 0.44, spread: 1.00, hdamp: 0.72, drop: 0.00, edge: 0.60, gain: 1.10 },
+  'Vibraphone':         { matMode: 'vibes',   ring: 1.30, mallet: 0.24, spread: 1.00, hdamp: 0.50, drop: 0.00, edge: 0.70, gain: 1.00 },
+  'Crystal Glass':      { matMode: 'glass',   ring: 1.45, mallet: 0.28, spread: 1.00, hdamp: 0.45, drop: 0.00, edge: 0.80, gain: 0.95 },
+  'Church Bell':        { matMode: 'bell',    ring: 1.85, mallet: 0.72, spread: 1.04, hdamp: 0.42, drop: 0.00, edge: 1.00, gain: 1.05 },
+  'Metallic Gong':      { matMode: 'bell',    ring: 2.60, mallet: 0.50, spread: 1.28, hdamp: 0.30, drop: 0.00, edge: 1.00, gain: 1.10 },
+  'Auto (by height)':   { matMode: 'auto',    ring: 1.00, mallet: 0.55, spread: 1.00, hdamp: 0.60, drop: 0.08, edge: 1.00, gain: 1.00 },
 };
 const DEFAULT_BALL = { gravity: 320, bounce: 0.86, speed: 1, life: 9, clapFreq: 1400, clapGain: 1 };
 const DEFAULT_PLAY = { pluckMode: 'cross', activeHands: 'both', minSpeed: 1.8, padSpeed: 1.4, cooldown: 160, curlThresh: 0, bendStrength: false, curlReach: 56, pinchHold: 0.75, tunePreview: 'edit', hushFade: 1.6, clapEnabled: true };
@@ -847,11 +860,17 @@ const strings = [], pads = [];
 let nextId = 1;
 const MATS = ['glass', 'bell', 'vibes', 'marimba', 'drum'];
 const MATERIAL = {                                  // mode frequency ratios and how long the lowest one rings (s)
-  glass: { modes: [1, 2.32, 4.25, 6.63, 9.38], ring: 3.2 },
-  bell: { modes: [0.5, 1, 1.183, 1.506, 2, 2.514, 2.662, 3.011], ring: 4.5 },
-  vibes: { modes: [1, 2.756, 5.404, 8.933], ring: 2.6 },
+  glass:   { modes: [1, 2.32, 4.25, 6.63, 9.38], ring: 3.2 },
+  bell:    { modes: [0.5, 1, 1.183, 1.506, 2, 2.514, 2.662, 3.011], ring: 4.5 },
+  vibes:   { modes: [1, 2.756, 5.404, 8.933], ring: 2.6 },
   marimba: { modes: [1, 3.93, 9.97], ring: 1.0 },
-  drum: { modes: [1, 1.594, 2.136, 2.296, 2.653, 2.918], ring: 0.55, drop: true }
+  drum:    { modes: [1, 1.594, 2.136, 2.296, 2.653, 2.918], ring: 0.55, drop: true },
+  tapan:   { modes: [1, 1.59, 2.14, 2.65, 3.15], ring: 1.15, drop: true },
+  dumbek:  { modes: [1, 1.82, 2.68, 3.45, 4.32, 5.18], ring: 0.42, drop: true },
+  tabla:   { modes: [1, 2.0, 2.98, 4.02, 5.05], ring: 1.35, drop: true },         // syahi-loaded near-harmonic membrane
+  djembe:  { modes: [1, 1.63, 2.35, 3.08, 3.89], ring: 0.62, drop: true },
+  talking: { modes: [1, 1.54, 2.18, 2.86], ring: 0.78, drop: true },
+  frame:   { modes: [1, 1.59, 2.13, 2.30, 2.92, 3.50], ring: 1.45, drop: true },
 };
 
 const strCfg = s => ({ ...S.str, pitchFrom: S.pitchFrom, baseOct: S.octave, basePitch: S.str.basePitch ?? S.root, sustain: S.sustain, ...(s?.cfg || {}) });
@@ -898,7 +917,9 @@ function tunePad(p) {
     const deg = Math.round(delta * rangeOct * n);
     p.midi = degreeToMidi(deg, baseOct, basePitch);
   }
-  p.mat = cfg.matMode === 'auto' ? MATS[Math.floor(clamp(p.y / H, 0, 0.999) * MATS.length)] : cfg.matMode;
+  p.mat = cfg.matMode === 'auto'
+    ? MATS[Math.floor(clamp(p.y / H, 0, 0.999) * MATS.length)]
+    : (MATERIAL[cfg.matMode] ? cfg.matMode : 'drum');
   p.pan = clamp(p.x / W * 2 - 1, -1, 1) * 0.8;
   return old !== undefined && (old !== p.midi || oldMat !== p.mat);
 }
@@ -1185,14 +1206,42 @@ function pluck(s, pos, vel, o = {}) {               // Karplus–Strong, compute
   activeVoices.add(voice);
   src.start();
 }
-function strike(p, r, vel, angle = Math.random() * 6.283, o = {}) {   // modal synthesis: a few sines, each dying at its own rate
+function getPadMuteState(p, excludeHandIdx = -1) {  // resting other hand on drum head -> { mute: 0..1, bendSt: 0..5, active: bool }
+  let mute = 0, bendSt = 0;
+  hands.forEach((h, idx) => {
+    if (idx === excludeHandIdx || !h.present || !h.pts || h.grab) return;
+    // Check if palm or fingertips are resting inside the pad and moving slowly
+    const pm = palm(h);
+    let inside = 0;
+    for (const tip of [4, 8, 12, 16, 20]) if (dist(h.pts[tip], p) <= p.r * 1.05) inside++;
+    const palmD = dist(pm, p);
+    if (inside === 0 && palmD > p.r * 0.95) return;
+    if ((h.lastSpeed || 0) > h.scale * S.play.padSpeed * 1.15) return;   // fast striking hand isn't resting
+    const proximity = clamp(1 - Math.min(palmD, p.r) / (p.r * 1.15), 0.2, 1);
+    const coverage = clamp((inside / 4) * 0.7 + (palmD <= p.r ? 0.45 : 0), 0.25, 1);
+    mute = Math.max(mute, clamp(proximity * coverage, 0, 1));
+    // Curled/pressed resting hand bends pitch upward (Tabla bayan / Talking drum pressure); flat hand stays pure mute
+    const avgCurl = [8, 12, 16].reduce((a, tip) => a + measureCurl(h, tip), 0) / 3;
+    const press = clamp((avgCurl - 0.22) / 0.65, 0, 1);
+    bendSt = Math.max(bendSt, press * proximity * 4.5);
+  });
+  return { mute, bendSt, active: mute > 0.05 };
+}
+
+function strike(p, r, vel, angle = Math.random() * 6.283, o = {}) {   // modal synthesis: Center (bass) -> Mid (tone) -> Rim (slap), plus resting-hand mute/bend
   if (editMode && !o.preview && p !== editFocus) return;
   const cfg = padCfg(p);
-  const m = MATERIAL[p.mat], midi = o.midi ?? p.midi;
-  const ringScale = clamp((S.sustain / 3.5) * cfg.ring * (1 + MOD.hold * 1.5) * (1 + MOD.padRing), 0.15, 6);
+  const m = MATERIAL[p.mat] || MATERIAL.drum;
+  const surfaceOn = cfg.surface !== false;
+  const mute = surfaceOn ? clamp(o.mute ?? 0, 0, 1) : 0;
+  const bendSt = surfaceOn ? clamp(o.bendSt ?? 0, 0, 7) : 0;
+  const midi = (o.midi ?? p.midi) + bendSt;
+  const rimZone = surfaceOn && m.drop && r >= 0.72; // outside the inner dotted ring = crisp rim slap ("tek / ka")
+  const muteScale = 1 - 0.78 * mute;
+  const ringScale = clamp((S.sustain / 3.5) * cfg.ring * muteScale * (1 + MOD.hold * 1.5) * (1 + MOD.padRing), 0.08, 6);
   const rEff = clamp(r * cfg.edge, 0, 1);
-  p.hit = { t: performance.now(), vel, r: rEff, angle, T: m.ring * ringScale };
-  midiNote(midi, vel, Math.min(m.ring * ringScale, 2), MIDI.padCh, o.fromMidi);
+  p.hit = { t: performance.now(), vel, r: rEff, angle, T: m.ring * ringScale, rim: rimZone, muted: mute > 0.15 };
+  midiNote(Math.round(midi), vel, Math.min(m.ring * ringScale, 2), MIDI.padCh, o.fromMidi);
   if (!ac || !MIDI.local) return;
   const f = mtof(midi), t = ac.currentTime + 0.005;
   const out = new GainNode(ac, { gain: 0.2 * cfg.gain * (0.3 + 0.7 * vel) });
@@ -1200,10 +1249,16 @@ function strike(p, r, vel, angle = Math.random() * 6.283, o = {}) {   // modal s
   m.modes.forEach((ratio, k) => {
     const ratioEff = k === 0 ? ratio : Math.max(0.25, 1 + (ratio - 1) * cfg.spread);
     const fk = f * ratioEff; if (fk > ac.sampleRate * 0.45) return;
-    const a = k === 0 ? 1 - 0.55 * rEff : (0.2 + 0.8 * rEff) * (0.4 + 0.6 * vel) / (k + 1) ** 0.5;   // centre: pure; edge: ringing
-    const T = Math.max(0.04, m.ring * ringScale / Math.max(0.25, ratioEff) ** cfg.hdamp);
+    let a = k === 0 ? 1 - 0.55 * rEff : (0.2 + 0.8 * rEff) * (0.4 + 0.6 * vel) / (k + 1) ** 0.5;
+    if (rimZone) a *= (k === 0 ? 0.35 : 1.48);      // rim slap: suppress bass, boost bright rim modes
+    const hd = cfg.hdamp + (mute * 0.45);
+    const T = Math.max(0.03, m.ring * ringScale / Math.max(0.25, ratioEff) ** hd);
     const osc = new OscillatorNode(ac, { frequency: fk }), gn = new GainNode(ac, { gain: 0 });
-    if (m.drop && cfg.drop > 0.001) { osc.frequency.setValueAtTime(fk * (1 + cfg.drop), t); osc.frequency.exponentialRampToValueAtTime(fk, t + 0.09); }
+    if (m.drop && cfg.drop > 0.001) {
+      const dropAmt = cfg.drop * (rimZone ? 0.45 : 1) * (1 - 0.35 * mute);
+      osc.frequency.setValueAtTime(fk * (1 + dropAmt), t);
+      osc.frequency.exponentialRampToValueAtTime(fk, t + (rimZone ? 0.045 : 0.09));
+    }
     lfoDepth.connect(osc.detune);
     gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(a, t + 0.002);
     gn.gain.exponentialRampToValueAtTime(0.0001, t + T);
@@ -1222,13 +1277,14 @@ function strike(p, r, vel, angle = Math.random() * 6.283, o = {}) {   // modal s
     activeVoices.add(voice);
     osc.start(t); osc.stop(t + T + 0.05);
   });
-  const mallet = clamp(cfg.mallet + MOD.padMallet, 0, 1);
+  const mallet = clamp(cfg.mallet + MOD.padMallet + (rimZone ? 0.22 : 0), 0, 1);
   if (mallet > 0.01) {
-    const n = Math.floor(ac.sampleRate * 0.03), nb = ac.createBuffer(1, n, ac.sampleRate), nd = nb.getChannelData(0);
-    for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;                  // the stick: a click of noise
+    const n = Math.floor(ac.sampleRate * (rimZone ? 0.02 : 0.03)), nb = ac.createBuffer(1, n, ac.sampleRate), nd = nb.getChannelData(0);
+    for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / n) ** (rimZone ? 4 : 3);
     const ns = new AudioBufferSourceNode(ac, { buffer: nb });
-    ns.connect(new BiquadFilterNode(ac, { type: 'bandpass', frequency: Math.min(f * (1.2 + 5 * mallet), 10000), Q: 1 }))
-      .connect(new GainNode(ac, { gain: vel * (p.mat === 'drum' ? 1.4 : 0.6) * (0.1 + 1.6 * mallet) })).connect(out);
+    const bpFreq = Math.min(f * (1.2 + 5 * mallet) * (rimZone ? 1.75 : 1), 11000);
+    ns.connect(new BiquadFilterNode(ac, { type: 'bandpass', frequency: bpFreq, Q: rimZone ? 1.6 : 1 }))
+      .connect(new GainNode(ac, { gain: vel * (m.drop ? 1.35 : 0.6) * (0.1 + 1.6 * mallet) * (rimZone ? 1.25 : 1) })).connect(out);
     ns.start(t);
   }
 }
@@ -1741,7 +1797,11 @@ function addString(a, b, quiet, cfg, silent = false) {
   return s;
 }
 function addPad(x, y, r, quiet, cfg) {
-  const p = { id: nextId++, x, y, r, pin: null, cfg: cfg && typeof cfg === 'object' ? { ...cfg } : null };
+  let initCfg = cfg && typeof cfg === 'object' ? { ...cfg } : null;
+  if (!initCfg && S.pad.lastPreset && PAD_PRESETS[S.pad.lastPreset]) {
+    initCfg = { ...PAD_PRESETS[S.pad.lastPreset], preset: S.pad.lastPreset };
+  }
+  const p = { id: nextId++, x, y, r, pin: null, cfg: initCfg };
   tunePad(p); pads.push(p); history.push(p);
   if (typeof refreshTargets === 'function') refreshTargets();
   if (!quiet) { strike(p, 0.3, 0.6); save(); made(); }
@@ -1833,11 +1893,13 @@ function moveHeld(grab, p) {                        // move what is held; play i
   let changed;
   if (grab.kind === 'end') { o[grab.end] = { ...p }; changed = tuneString(o); }
   else if (grab.kind === 'string') { o.a.x += dx; o.a.y += dy; o.b.x += dx; o.b.y += dy; changed = tuneString(o); }
+  else if (grab.kind === 'pad-resize') { o.r = clamp(dist(p, o), 18, Math.min(W, H) * 0.42); changed = tunePad(o); }
   else { o.x += dx; o.y += dy; changed = tunePad(o); }
   const now = performance.now();
-  if (changed && shouldTunePreview() && now - (lastTune.get(o) || 0) > 110) { lastTune.set(o, now); grab.kind === 'pad' ? strike(o, 0.2, 0.25) : pluck(o, 0.5, 0.25); }
+  if (changed && shouldTunePreview() && now - (lastTune.get(o) || 0) > 110) { lastTune.set(o, now); (grab.kind === 'pad' || grab.kind === 'pad-resize') ? strike(o, 0.2, 0.25) : pluck(o, 0.5, 0.25); }
 }
 function release(grab, p) {
+  if (grab.kind === 'pad-resize') { save(); return; }
   if (inTrash(p)) { resetSnapHold(); remove(grab.obj); return; }
   if (grab.kind === 'end') {
     const pf = grab.end === 'a' ? 'pinA' : 'pinB';
@@ -1879,7 +1941,7 @@ const FILMS = {
 let film = null;                                    // the FILMS entry playing in place of the camera, if any
 let fit = { ox: 0, oy: 0, dw: W, dh: H };
 const toScreen = l => ({ x: fit.ox + (film ? l.x : 1 - l.x) * fit.dw, y: fit.oy + l.y * fit.dh });   // the camera mirrored (you see yourself); a film as it is
-const newHand = () => ({ present: false, side: '', pts: null, pinch: false, fist: false, pinchPt: null, pd: 9, scale: 80, state: null, grab: null, tips: {}, curl: {}, armedCurl: {}, curlTarget: null, otherClosed: [false, false, false], otherCurled: 0, t: 0, grace: 0, holdProgress: 0, holdTarget: null, holdAnchor: null, holdT: 0 });
+const newHand = () => ({ present: false, side: '', pts: null, pinch: false, fist: false, pinchPt: null, pd: 9, scale: 80, state: null, grab: null, tips: {}, tipSpd: {}, lastSpeed: 0, curl: {}, armedCurl: {}, curlTarget: null, otherClosed: [false, false, false], otherCurled: 0, t: 0, grace: 0, holdProgress: 0, holdTarget: null, holdAnchor: null, holdT: 0 });
 const hands = [newHand(), newHand()];
 const hush = { progress: 0, armed: true, t: 0, c: null, flash: null };
 const delHold = { obj: null, kind: null, p1: null, p2: null, progress: 0, t: 0 };
@@ -2363,16 +2425,39 @@ function playWith(h, i, now) {                      // virtual-depth crossing, 9
       }
     }
 
-    // 3) Pad poke (swipe into pad)
-    if (speed >= h.scale * S.play.padSpeed) {
-      for (const p of pads) {
-        if (dist(prev, p) <= p.r || dist(cur, p) > p.r) continue;
-        const key = i + '.' + tip + '.' + p.id;
-        if (now - (cooldown.get(key) || 0) < cdMs) continue;
-        cooldown.set(key, now); strike(p, clamp(segDist(p, prev, { x: 2 * cur.x - prev.x, y: 2 * cur.y - prev.y }).d / p.r), speedVel, Math.atan2(cur.y - p.y, cur.x - p.x));
+    // 3) Pad strikes: rim entry OR real-drum surface (bent-finger tap / quick jab anywhere inside pad + 2nd-hand mute/bend)
+    const prevSpd = h.tipSpd[tip] || 0;
+    h.tipSpd[tip] = speed;
+    const hitPadWith = (p, hitR, hitVel, hitAng) => {
+      const key = i + '.' + tip + '.' + p.id;
+      if (now - (cooldown.get(key) || 0) < cdMs) return false;
+      cooldown.set(key, now);
+      const ms = getPadMuteState(p, i);
+      strike(p, hitR, hitVel, hitAng, { mute: ms.mute, bendSt: ms.bendSt });
+      return true;
+    };
+    for (const p of pads) {
+      const dCur = dist(cur, p), dPrev = dist(prev, p);
+      const ang = Math.atan2(cur.y - p.y, cur.x - p.x);
+      // 3a) Classic rim entry
+      if (dPrev > p.r && dCur <= p.r && speed >= h.scale * S.play.padSpeed) {
+        hitPadWith(p, clamp(segDist(p, prev, { x: 2 * cur.x - prev.x, y: 2 * cur.y - prev.y }).d / p.r), speedVel, ang);
+        continue;
+      }
+      // 3b) Real-drum surface: strike anywhere inside the pad (bent-finger tap OR sudden percussive jab)
+      if (dCur <= p.r && padCfg(p).surface !== false) {
+        const effPadThresh = Math.max(0.14, thresh);
+        const bentTap = h.armedCurl[tip] && curl >= effPadThresh;
+        const quickJab = speed >= h.scale * S.play.padSpeed * 1.35 && prevSpd < h.scale * S.play.padSpeed * 0.9;
+        if (bentTap || quickJab) {
+          if (bentTap) h.armedCurl[tip] = false;
+          const tapVel = bentTap ? bendVel(lvl, clamp((curl - prevCurl) / dtS * 0.35 + 0.42, 0.24, 1)) : speedVel;
+          hitPadWith(p, clamp(dCur / p.r, 0, 1), tapVel, ang);
+        }
       }
     }
   }
+  h.lastSpeed = maxSpd * (h.scale * 10);
   if (maxSpd > signals.speed) signals.speed = clamp(maxSpd);
   h.t = now;
 }
@@ -2452,6 +2537,11 @@ cv.addEventListener('pointerdown', e => {
   const p = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId);
   mouse.down = p; mouse.moved = false; mouse.pad = e.shiftKey;
   const hit = e.shiftKey ? null : hitTest(p);
+  if (hit && hit.kind === 'pad' && e.metaKey) {
+    mouse.grab = { kind: 'pad-resize', obj: hit.obj, last: { ...p } };
+    selectItem(hit.obj);
+    return;
+  }
   mouse.grab = hit ? { ...hit, last: { ...p } } : null;
   if (hit) {
     if (editMode) editFocus = hit.obj;
@@ -2715,6 +2805,7 @@ const PAD_CTRLS = [
   ['hdamp', 'pm-pad-hdamp', 'v-pad-hdamp', v => v.toFixed(2)],
   ['drop', 'pm-pad-drop', 'v-pad-drop', fmtPct],
   ['edge', 'pm-pad-edge', 'v-pad-edge', fmtPct],
+  ['surface', 'pm-pad-surface', null, null],
   ['gain', 'pm-pad-gain', 'v-pad-gain', fmtPct],
 ];
 
@@ -2786,7 +2877,7 @@ function syncPadUI() {
   const p = getSelPad(), cfg = padCfg(p);
   for (const [k, id, vid, fmt] of PAD_CTRLS) {
     const el = $(id), ve = vid ? $(vid) : null;
-    if (el) el.value = cfg[k];
+    if (el) { if (el.type === 'checkbox') el.checked = cfg[k] !== false; else el.value = cfg[k]; }
     if (ve && fmt) ve.textContent = fmt(cfg[k], cfg);
   }
   $('pad-preset').value = (p ? p.cfg?.preset : S.pad.preset) || '';
@@ -2920,9 +3011,9 @@ for (const [k, id, vid, fmt] of PAD_CTRLS) {
   const el = $(id), ve = vid ? $(vid) : null;
   if (!el) continue;
   el.addEventListener('input', () => {
-    const v = el.type === 'range' ? +el.value : el.value;
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
     const p = getSelPad();
-    const isPitchCtrl = k === 'pitchFrom' || k === 'baseOct' || k === 'basePitch' || k === 'pitchRange';
+    const isPitchCtrl = k === 'pitchFrom' || k === 'baseOct' || k === 'basePitch' || k === 'pitchRange' || k === 'surface';
     if (p) {
       p.cfg = { ...padCfg(p), [k]: v, ...(isPitchCtrl ? {} : { preset: '' }) };
       if (isPitchCtrl || k === 'matMode') tunePad(p);
@@ -2940,13 +3031,14 @@ for (const [k, id, vid, fmt] of PAD_CTRLS) {
 $('pad-preset').onchange = e => {
   const name = e.target.value, pre = PAD_PRESETS[name];
   if (!pre) return;
+  S.pad.lastPreset = name;
   const p = getSelPad();
   if (p) {
     const cur = padCfg(p);
     p.cfg = { ...cur, ...pre, preset: name };
-    tunePad(p); save();
+    tunePad(p); save(); saveSettings();
   } else {
-    Object.assign(S.pad, pre, { preset: name });
+    Object.assign(S.pad, pre, { preset: name, lastPreset: name });
     pads.forEach(tunePad); saveSettings();
   }
   refreshTargets();
@@ -3531,7 +3623,15 @@ function drawPad(p, now, held) {
   g.strokeStyle = col; g.lineWidth = held ? 3 : 2; g.shadowColor = col; g.shadowBlur = (6 + 24 * k) + (S.fx.glow || 0) * 28;
   outline(1); g.fill(); g.stroke(); g.shadowBlur = 0;
   if (p.mat === 'glass' || p.mat === 'bell') { g.lineWidth = 1; outline(0.82); g.stroke(); }
-  if (p.mat === 'drum') { g.lineWidth = 1; g.setLineDash([3, 5]); outline(0.9); g.stroke(); g.setLineDash([]); }
+  if (m.drop) { g.lineWidth = 1.2; g.setLineDash([3, 5]); outline(0.72); g.stroke(); g.setLineDash([]); } // dotted boundary: inside = bass/tone, outside = rim slap
+  if (padCfg(p).surface !== false) {
+    const ms = getPadMuteState(p, -1);
+    if (ms.active) {
+      g.strokeStyle = ms.bendSt > 0.4 ? 'rgba(242,193,78,0.8)' : 'rgba(109,211,179,0.75)';
+      g.lineWidth = 2.5;
+      g.beginPath(); g.arc(p.x, p.y, p.r * (0.45 + 0.35 * (1 - ms.mute)), 0, 7); g.stroke();
+    }
+  }
   if (age < 0.6) { g.strokeStyle = noteRgba(p.midi, 1 - age / 0.6); g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + age * 1.2), 0, 7); g.stroke(); }
   if (activeTab === 'pads' && p.id === selPadId) {
     g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
@@ -3725,9 +3825,13 @@ function frame(now) {
     drawVideoFeed(bgSrc);
   }
   const held = new Set([...hands.map(h => h.grab?.obj), mouse.grab?.obj].filter(Boolean));
-  const grabbing = hands.some(h => h.grab) || (mouse.grab && mouse.moved);
-  const placingPad = heart.progress > 0 || draft?.pad || [...held].some(o => pads.includes(o));
-  if (placingPad) {                                 // pads: height chooses the material
+  const grabbing = hands.some(h => h.grab) || (mouse.grab && mouse.grab.kind !== 'pad-resize' && mouse.moved);
+  const heldPads = [...held].filter(o => pads.includes(o));
+  const defaultNewPadMat = (S.pad.lastPreset && PAD_PRESETS[S.pad.lastPreset]?.matMode) || S.pad.matMode;
+  const showMatBands = (heart.progress > 0 || draft?.pad)
+    ? defaultNewPadMat === 'auto'
+    : (mouse.grab?.kind !== 'pad-resize' && heldPads.some(p => padCfg(p).matMode === 'auto'));
+  if (showMatBands) {                               // only show material bands when Auto (by height) is active
     g.font = '12px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
     MATS.forEach((m, i) => { const y = H * i / MATS.length; g.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.06)'; g.fillRect(0, y, W, H / MATS.length); g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillText(m, 12, y + H / MATS.length / 2); });
   }
@@ -3848,6 +3952,15 @@ function frame(now) {
     }
     const midDel = mid(delHold.p1, delHold.p2);
     label('✕ delete', midDel.x, midDel.y - 26, '#c8664f');
+  }
+  if (mouse.grab?.kind === 'pad-resize' && mouse.p) {
+    const pd = mouse.grab.obj;
+    g.save();
+    g.strokeStyle = 'rgba(242,193,78,0.85)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(pd.x, pd.y); g.lineTo(mouse.p.x, mouse.p.y); g.stroke();
+    g.setLineDash([]);
+    label(`r ${Math.round(pd.r)}px`, (pd.x + mouse.p.x) / 2, (pd.y + mouse.p.y) / 2 - 14, '#f2c14e');
+    g.restore();
   }
   // Anchor snap guides (body landmarks + skeleton bones) & timed snap ring while dragging an endpoint or pad
   const egDraw = activeEndGrab();

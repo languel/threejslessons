@@ -369,6 +369,16 @@
         <label class="ctrl"><span>Show note labels</span><input id="s-labels" type="checkbox"></label>
       </div>
       <div class="sec">
+        <div class="sec-head"><span>Waveform Vis</span><button class="ghost" id="reset-vis" style="padding:1px 6px;font-size:10.5px;">Reset</button></div>
+        <label class="ctrl"><span data-tip="Spatial frequency of standing-wave ripples along plucked strings (1× = fundamental arch, higher = multi-node waves).">String spatial freq</span><span class="ctrl-r"><input id="vis-sfreq" type="range" min="1" max="5" step="0.25"><span class="val" id="v-vis-sfreq"></span></span></label>
+        <label class="ctrl"><span data-tip="Amplitude of the standing-wave displacement on plucked strings.">String wobble amp</span><span class="ctrl-r"><input id="vis-samp" type="range" min="0" max="2.5" step="0.05"><span class="val" id="v-vis-samp"></span></span></label>
+        <label class="ctrl"><span data-tip="Fading multi-strand vibration ghost trails and standing-wave envelope around plucked strings.">String vib trails</span><span class="ctrl-r"><input id="vis-strail" type="range" min="0" max="1" step="0.05"><span class="val" id="v-vis-strail"></span></span></label>
+        <label class="ctrl"><span data-tip="Expanding acoustic halo ripples radiating outward from a plucked string, similar to the pad sound ring.">String wave halo</span><span class="ctrl-r"><input id="vis-shalo" type="range" min="0" max="1" step="0.05"><span class="val" id="v-vis-shalo"></span></span></label>
+        <label class="ctrl"><span data-tip="Circumference wave frequency of pad rim ripples (higher wraps cleanly around the periphery many times instead of breathing in and out).">Pad spatial freq</span><span class="ctrl-r"><input id="vis-pfreq" type="range" min="1" max="6" step="0.25"><span class="val" id="v-vis-pfreq"></span></span></label>
+        <label class="ctrl"><span data-tip="Amplitude of the wobbly waves around a struck pad's periphery.">Pad wobble amp</span><span class="ctrl-r"><input id="vis-pamp" type="range" min="0" max="2.5" step="0.05"><span class="val" id="v-vis-pamp"></span></span></label>
+        <label class="ctrl"><span data-tip="Brightness and persistence of expanding sound rings radiating from struck pads.">Pad sound rings</span><span class="ctrl-r"><input id="vis-pring" type="range" min="0" max="1" step="0.05"><span class="val" id="v-vis-pring"></span></span></label>
+      </div>
+      <div class="sec">
         <div class="sec-head"><span>Post Effects</span><button class="ghost" id="reset-fx" style="padding:1px 6px;font-size:10.5px;">Off</button></div>
         <label class="ctrl"><span data-tip="Adds luminous neon glow and soft bloom halo around strings, pads, and balls.">Neon glow</span><span class="ctrl-r"><input id="fx-glow" type="range" min="0" max="1" step="0.02"><span class="val" id="v-fx-glow"></span></span></label>
         <label class="ctrl"><span data-tip="Leaves painterly light afterimages as strings vibrate, balls bounce, and hands move.">Motion trails</span><span class="ctrl-r"><input id="fx-trails" type="range" min="0" max="0.88" step="0.02"><span class="val" id="v-fx-trails"></span></span></label>
@@ -771,6 +781,7 @@ const MOD_TARGETS = [
 ];
 const DEFAULT_STIPPLE = { color: '#dedad0', size: 1.6, dens: 148, prop: 0.65, transparentBg: true, maskSil: false };
 const DEFAULT_FX = { glow: 0, trails: 0, vig: 0, scan: 0 };
+const DEFAULT_VIS = { sFreq: 1.5, sAmp: 1.0, sTrail: 0.65, sHalo: 0.65, pFreq: 3.0, pAmp: 1.0, pRing: 0.85 };
 const DEFAULT_MIX = {
   strings: { gain: 1, mute: false, solo: false },
   pads:    { gain: 1, mute: false, solo: false },
@@ -838,6 +849,7 @@ const S = Object.assign({
   voc: Object.assign({}, DEFAULT_VOC, _savedS.voc || {}),
   stipple: Object.assign({}, DEFAULT_STIPPLE, _savedS.stipple || {}),
   fx: Object.assign({}, DEFAULT_FX, _savedS.fx || {}),
+  vis: Object.assign({}, DEFAULT_VIS, _savedS.vis || {}),
   mix: Object.fromEntries(MIX_CHANNELS.map(([k]) => [k, Object.assign({}, DEFAULT_MIX[k], _savedS.mix?.[k] || {})])),
   theme: Object.assign(DEFAULT_THEME(), _savedS.theme || {}, {
     colors: Array.isArray(_savedS.theme?.colors) && _savedS.theme.colors.length === 12 ? [..._savedS.theme.colors] : [...THEMES['Rainbow (pitch)'].colors],
@@ -3154,6 +3166,16 @@ $('reset-mix').onclick = () => {
   syncMixUI(); applyMixGains(); saveSettings();
 };
 
+// Waveform Vis controls
+bindSub('vis', 'sFreq', 'vis-sfreq', 'v-vis-sfreq', v => v.toFixed(2) + '×');
+bindSub('vis', 'sAmp', 'vis-samp', 'v-vis-samp', fmtPct);
+bindSub('vis', 'sTrail', 'vis-strail', 'v-vis-strail', fmtPct);
+bindSub('vis', 'sHalo', 'vis-shalo', 'v-vis-shalo', fmtPct);
+bindSub('vis', 'pFreq', 'vis-pfreq', 'v-vis-pfreq', v => v.toFixed(2) + '×');
+bindSub('vis', 'pAmp', 'vis-pamp', 'v-vis-pamp', fmtPct);
+bindSub('vis', 'pRing', 'vis-pring', 'v-vis-pring', fmtPct);
+$('reset-vis').onclick = () => { Object.assign(S.vis, DEFAULT_VIS); PM_BINDINGS.forEach(f => f()); saveSettings(); };
+
 // Post effects controls
 bindSub('fx', 'glow', 'fx-glow', 'v-fx-glow', fmtPct);
 bindSub('fx', 'trails', 'fx-trails', 'v-fx-trails', fmtPct);
@@ -3567,23 +3589,66 @@ function drawString(s, now, held) {
     return;
   }
   const col = noteRgba(s.midi);
+  const vis = S.vis || DEFAULT_VIS;
   let A = 0, age = 0;
-  if (s.hit) { age = (now - s.hit.t) / 1000; A = s.hit.vel * Math.min(46, L * 0.14) * Math.exp(-age * Math.max(1.6, 6.9 / s.hit.T60)); if (A < 0.2) A = 0; }   // exaggerated, so you can see it
-  const fv = 2.2 + clamp(s.midi - 36, 0, 48) * 0.05;   // a slowed-down stand-in for the string's frequency, so the eye can follow it
+  const sAmp = vis.sAmp ?? 1;
+  if (s.hit) { age = (now - s.hit.t) / 1000; A = s.hit.vel * sAmp * Math.min(46, L * 0.14) * Math.exp(-age * Math.max(1.6, 6.9 / s.hit.T60)); if (A < 0.2) A = 0; }
+  const fv = 2.2 + clamp(s.midi - 36, 0, 48) * 0.05;
+  const pos = s.hit?.pos ?? 0.5, sFreq = vis.sFreq || 1;
+  const steps = A ? Math.round(110 + sFreq * 25) : 1;
+  const traceWave = (phaseShift, ampScale) => {
+    const amps = [];
+    for (let n = 1; n <= 8; n++) {
+      amps.push(Math.sin(n * Math.PI * pos) / n * Math.exp(-age * n * (0.5 + 3 * s.damp)) * Math.cos(2 * Math.PI * fv * Math.sqrt(n) * n * age + phaseShift * n));
+    }
+    g.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const win = Math.sin(Math.PI * u);            // keeps endpoints pinned cleanly even at higher spatial freq
+      let d = 0;
+      for (let n = 1; n <= 8; n++) d += amps[n - 1] * Math.sin(n * sFreq * Math.PI * u);
+      d *= 1.4 * A * ampScale * (sFreq > 1.05 ? win ** 0.55 : 1);
+      const x = s.a.x + (s.b.x - s.a.x) * u + nx * d, y = s.a.y + (s.b.y - s.a.y) * u + ny * d;
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+  };
   g.lineCap = 'round';
+  // 1) Expanding acoustic wave halo radiating off the plucked string (like the pad sound ring)
+  if (s.hit && vis.sHalo > 0.01 && age < 0.75) {
+    const pHalo = age / 0.75, alpha = (1 - pHalo) * (1 - pHalo) * vis.sHalo * s.hit.vel * 0.75;
+    const spread = 8 + pHalo * Math.min(90, L * 0.28);
+    g.save();
+    g.strokeStyle = noteRgba(s.midi, alpha);
+    g.lineWidth = 1.6 * (1 - pHalo * 0.5);
+    for (const dir of [-1, 1]) {
+      g.beginPath();
+      for (let i = 0; i <= 48; i++) {
+        const u = i / 48, env = Math.sin(Math.PI * u);
+        const off = dir * spread * env;
+        const x = s.a.x + (s.b.x - s.a.x) * u + nx * off, y = s.a.y + (s.b.y - s.a.y) * u + ny * off;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
+  // 2) Fading multi-strand vibration ghost trails + soft standing-wave envelope
+  if (A > 0.3 && vis.sTrail > 0.01) {
+    g.save();
+    const ghosts = 4;
+    for (let k = 1; k <= ghosts; k++) {
+      const aG = vis.sTrail * (0.34 / k) * clamp(A / 14, 0.2, 1);
+      g.strokeStyle = noteRgba(s.midi, aG);
+      g.lineWidth = 1 + (ghosts - k) * 0.45;
+      traceWave(k * 1.15, 1 + k * 0.08);
+      g.stroke();
+    }
+    g.restore();
+  }
+  // 3) Main live vibrating string
   g.strokeStyle = col; g.lineWidth = 1.5 + 2.5 * (1 - s.damp) + (A ? 1 : 0);
   g.shadowColor = col; g.shadowBlur = (A ? 16 : held ? 10 : 4) + (S.fx.glow || 0) * 28;
-  g.beginPath();
-  const pos = s.hit?.pos ?? 0.5, steps = A ? 120 : 1;
-  const amps = [];                                  // the first 8 modes: excited by where you plucked, the higher ones dying sooner
-  for (let n = 1; n <= 8; n++) amps.push(Math.sin(n * Math.PI * pos) / n * Math.exp(-age * n * (0.5 + 3 * s.damp)) * Math.cos(2 * Math.PI * fv * Math.sqrt(n) * n * age));
-  for (let i = 0; i <= steps; i++) {
-    const u = i / steps;
-    let d = 0; for (let n = 1; n <= 8; n++) d += amps[n - 1] * Math.sin(n * Math.PI * u);
-    d *= 1.4 * A;
-    const x = s.a.x + (s.b.x - s.a.x) * u + nx * d, y = s.a.y + (s.b.y - s.a.y) * u + ny * d;
-    i ? g.lineTo(x, y) : g.moveTo(x, y);
-  }
+  traceWave(0, 1);
   g.stroke(); g.shadowBlur = 0;
   for (const [end, e, pin] of [['a', s.a, s.pinA], ['b', s.b, s.pinB]]) {
     if (pin) {
@@ -3600,28 +3665,53 @@ function drawString(s, now, held) {
   const m = mid(s.a, s.b), side = ny > 0 ? -1 : 1;
   if (S.labels) label(noteName(s.midi), m.x + nx * 18 * side, m.y + ny * 18 * side, col);
 }
-const RING = [0, 1, 2, 0, 3, 1, 4, 2];               // the drum head's modes, by how many times they wave around the rim (0: the whole head breathes)
+const RING = [0, 1, 2, 0, 3, 1, 4, 2];               // base azimuthal mode numbers
 function drawPad(p, now, held) {
-  const col = noteRgba(p.midi), m = MATERIAL[p.mat];
+  const col = noteRgba(p.midi), m = MATERIAL[p.mat] || MATERIAL.drum;
+  const vis = S.vis || DEFAULT_VIS;
   let k = 0, age = 9;
   if (p.hit) { age = (now - p.hit.t) / 1000; k = p.hit.vel * Math.exp(-age * 5 / Math.max(0.4, p.hit.T)); }
-  const outline = scale => {                        // the rim, wobbling in the modes the hit excited, aimed where it landed
+  const pFreq = vis.pFreq || 3, pAmp = vis.pAmp ?? 1;
+  const segs = Math.round(96 + pFreq * 18);         // silky smooth even at high circumference spatial freq
+  const outline = (scale, phaseOff = 0) => {        // the rim, rippling around the circumference at higher spatial freq
     g.beginPath();
-    const live = p.hit && age < 4, h = p.hit || {}, amps = [];
+    const live = p.hit && age < 4 && pAmp > 0.01, h = p.hit || {}, amps = [];
     if (live) m.modes.slice(0, 8).forEach((ratio, i) => {
       const a = (i === 0 ? 1 - 0.55 * h.r : (0.25 + 0.75 * h.r) / (i + 1) ** 0.4) * Math.exp(-age * (1.4 + 0.8 * i) / Math.max(0.5, Math.min(2, h.T)));
-      amps.push([RING[i], a * Math.cos(2 * Math.PI * 2.2 * Math.sqrt(ratio) * age)]);
+      // Higher spatial freq wraps cleanly around the circumference instead of expanding/contracting the whole pad
+      const waveN = pFreq <= 1.15 ? RING[i] : Math.max(2, Math.round((RING[i] + 2) * pFreq));
+      amps.push([waveN, a * Math.cos(2 * Math.PI * 2.4 * Math.sqrt(ratio) * age + phaseOff)]);
     });
-    for (let j = 0; j <= 96; j++) {
-      const th = j / 96 * 2 * Math.PI;
+    for (let j = 0; j <= segs; j++) {
+      const th = j / segs * 2 * Math.PI;
       let d = 0; for (const [ring, a] of amps) d += a * Math.cos(ring * (th - h.angle));
-      const r = p.r * scale * (1 + (live ? 0.22 * h.vel * d : 0));
+      const r = p.r * scale * (1 + (live ? 0.14 * pAmp * h.vel * d : 0));
       j ? g.lineTo(p.x + r * Math.cos(th), p.y + r * Math.sin(th)) : g.moveTo(p.x + r * Math.cos(th), p.y + r * Math.sin(th));
     }
   };
-  g.fillStyle = noteRgba(p.midi, 0.14 + 0.45 * k);
-  g.strokeStyle = col; g.lineWidth = held ? 3 : 2; g.shadowColor = col; g.shadowBlur = (6 + 24 * k) + (S.fx.glow || 0) * 28;
-  outline(1); g.fill(); g.stroke(); g.shadowBlur = 0;
+  const glow = S.fx.glow || 0;
+  g.fillStyle = noteRgba(p.midi, 0.14 + 0.45 * k + glow * 0.08);
+  outline(1); g.fill();
+  g.strokeStyle = col; g.lineWidth = (held ? 3 : 2) + glow * 1.4;
+  g.shadowColor = col; g.shadowBlur = (6 + 24 * k) + glow * 34;
+  outline(1); g.stroke();
+  if (glow > 0.05) {                                // luminous additive neon rim pass so pads glow like strings
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.strokeStyle = noteRgba(p.midi, clamp(0.28 * glow + 0.42 * k, 0, 0.95));
+    g.lineWidth = 2.5 + glow * 4.5;
+    g.shadowColor = col; g.shadowBlur = 16 + glow * 32;
+    outline(1); g.stroke();
+    g.restore();
+  }
+  g.shadowBlur = 0;
+  // Subtle fading phase-shifted rim ghost while vibrating
+  if (p.hit && age < 2 && pAmp > 0.05 && k > 0.03) {
+    g.save();
+    g.strokeStyle = noteRgba(p.midi, 0.32 * k); g.lineWidth = 1.2;
+    outline(1.015, 1.4); g.stroke();
+    g.restore();
+  }
   if (p.mat === 'glass' || p.mat === 'bell') { g.lineWidth = 1; outline(0.82); g.stroke(); }
   if (m.drop) { g.lineWidth = 1.2; g.setLineDash([3, 5]); outline(0.72); g.stroke(); g.setLineDash([]); } // dotted boundary: inside = bass/tone, outside = rim slap
   if (padCfg(p).surface !== false) {
@@ -3632,7 +3722,13 @@ function drawPad(p, now, held) {
       g.beginPath(); g.arc(p.x, p.y, p.r * (0.45 + 0.35 * (1 - ms.mute)), 0, 7); g.stroke();
     }
   }
-  if (age < 0.6) { g.strokeStyle = noteRgba(p.midi, 1 - age / 0.6); g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + age * 1.2), 0, 7); g.stroke(); }
+  if (age < 0.7 && vis.pRing > 0.01) {
+    g.save();
+    g.strokeStyle = noteRgba(p.midi, (1 - age / 0.7) * vis.pRing); g.lineWidth = 2 + glow * 1.2;
+    if (glow > 0.05) { g.shadowColor = col; g.shadowBlur = 10 + glow * 22; }
+    g.beginPath(); g.arc(p.x, p.y, p.r * (1 + age * 1.15), 0, 7); g.stroke();
+    g.restore();
+  }
   if (activeTab === 'pads' && p.id === selPadId) {
     g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
     g.beginPath(); g.arc(p.x, p.y, p.r + 7, 0, 7); g.stroke(); g.setLineDash([]);
